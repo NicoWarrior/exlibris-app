@@ -13,6 +13,7 @@ import PerfilModal from '@/components/PerfilModal'
 import FeedbackModal from '@/components/FeedbackModal'
 import PortadaLibro from '@/components/PortadaLibro'
 import InstalarAppBanner from '@/components/InstalarAppBanner'
+import TourGuia, { PasoTour } from '@/components/TourGuia'
 import {
   ArrowLeftRight,
   Award,
@@ -101,7 +102,52 @@ export default function Home() {
   const [estadoFiltro, setEstadoFiltro] = useState<'todos' | 'disponible' | 'prestado'>('todos')
   const [generoFiltro, setGeneroFiltro] = useState<string>('Todos')
 
-  const supabase = createClient()
+  const supabase = useMemo(() => createClient(), [])
+
+  // Guía de tour para usuarios
+  const [verGuiaManual, setVerGuiaManual] = useState(false)
+
+  const pasosExlibris: PasoTour[] = useMemo(
+    () => [
+      {
+        id: 'estanteria-escanear',
+        target: 'tour-anadir-libro',
+        tabRequerida: 'estanteria',
+        titulo: '1. Sube tus primeros libros',
+        descripcion:
+          'Escanea el código de barras (ISBN) para añadir tus libros físicos a tu estantería y elegir cuáles quieres prestar.',
+      },
+      {
+        id: 'clubes',
+        target: 'tour-tab-clubes',
+        titulo: '2. Tus Clubes de lectura',
+        descripcion:
+          'Crea un club privado o únete con un código de invitación para compartir estantería con amigos o familia.',
+      },
+      {
+        id: 'barrio',
+        target: 'tour-tab-barrio',
+        titulo: '3. Préstamo vecinal (Barrio)',
+        descripcion:
+          'Explora libros disponibles cerca de tu código postal de forma anónima hasta que aceptéis un préstamo.',
+      },
+      {
+        id: 'prestamos',
+        target: 'tour-tab-prestamos',
+        titulo: '4. Gestiona tus préstamos',
+        descripcion:
+          'Revisa peticiones recibidas, tus libros solicitados y el chat para coordinar la entrega y devolución.',
+      },
+      {
+        id: 'perfil',
+        target: 'tour-perfil',
+        titulo: '5. Tu perfil y avisos',
+        descripcion:
+          'Ajusta tu alias, tu código postal y activa las notificaciones para recibir avisos cuando te pidan un libro.',
+      },
+    ],
+    []
+  )
 
   const sincronizarPerfilInicial = useCallback(
     async (authUser: any) => {
@@ -488,6 +534,7 @@ export default function Home() {
 
             <button
               type="button"
+              data-tour="tour-perfil"
               onClick={() => setShowPerfil(true)}
               className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-stone-700 hover:bg-stone-100 border border-stone-200/80 flex items-center gap-1.5 cursor-pointer"
               title="Editar alias y código postal"
@@ -528,6 +575,7 @@ export default function Home() {
                 </p>
               </div>
               <button
+                data-tour="tour-anadir-libro"
                 onClick={() => setShowScanner(true)}
                 className="py-2 px-3.5 bg-emerald-700 hover:bg-emerald-800 text-white font-medium rounded-xl text-xs flex items-center gap-1.5 shadow-sm transition cursor-pointer"
               >
@@ -945,6 +993,7 @@ export default function Home() {
           </button>
 
           <button
+            data-tour="tour-tab-clubes"
             onClick={() => setTab('clubes')}
             className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium cursor-pointer ${
               tab === 'clubes' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
@@ -955,6 +1004,7 @@ export default function Home() {
           </button>
 
           <button
+            data-tour="tour-tab-barrio"
             onClick={() => setTab('barrio')}
             className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium cursor-pointer ${
               tab === 'barrio' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
@@ -965,6 +1015,7 @@ export default function Home() {
           </button>
 
           <button
+            data-tour="tour-tab-prestamos"
             onClick={() => setTab('prestamos')}
             className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium relative cursor-pointer ${
               tab === 'prestamos' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
@@ -1012,6 +1063,23 @@ export default function Home() {
         userId={user.id}
         nombreUsuario={aliasUsuario || user.email || 'Usuario'}
         pantallaActual={ETIQUETAS_PANTALLA[tab]}
+      />
+
+      <TourGuia
+        userId={user.id}
+        pasos={pasosExlibris}
+        abiertoManual={verGuiaManual}
+        onCerrarManual={() => setVerGuiaManual(false)}
+        onCambiarTab={(nuevaTab) => {
+          if (
+            nuevaTab === 'estanteria' ||
+            nuevaTab === 'clubes' ||
+            nuevaTab === 'barrio' ||
+            nuevaTab === 'prestamos'
+          ) {
+            setTab(nuevaTab)
+          }
+        }}
       />
     </div>
   )
