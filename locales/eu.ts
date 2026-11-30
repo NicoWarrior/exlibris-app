@@ -26,8 +26,7 @@ export const eu: Diccionario = {
     aceptoPre: 'Jarraituz gero, gure ',
     terminosLink: 'Erabilera Baldintzak eta Pribatutasun Politika',
     aceptoPost: ' onartzen dituzu.',
-    subtitulo:
-    'Zure apalategi bizia: bildu zure liburuak, mailegatu lagun edo bizilagunei eta partekatu irakurketak zure klubean.',
+    subtitulo: 'Zure apalategi bizia: bildu zure liburuak, mailegatu lagun edo bizilagunei eta partekatu irakurketak zure klubean.',
   },
   nav: {
     estanteria: 'Apalategia',
