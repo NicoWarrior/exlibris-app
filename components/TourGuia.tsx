@@ -1,68 +1,25 @@
 'use client'
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createClient } from '@/utils/supabase/client'
 import { ArrowLeft, ArrowRight, Check, Sparkles, X } from 'lucide-react'
+import { useIdioma } from '@/context/IdiomaContext'
 
 export interface PasoTour {
   id: string
-  /** Valor del atributo data-tour="..." del elemento a resaltar */
   target: string
   titulo: string
   descripcion: string
-  /** Pestaña que debe activarse antes de buscar el elemento (opcional) */
   tabRequerida?: string
 }
 
 interface TourGuiaProps {
   userId: string
-  /** Control externo para abrirlo manualmente (ej. desde Perfil -> "Ver guía") */
   abiertoManual?: boolean
   onCerrarManual?: () => void
-  /** Callback para cambiar de pestaña en la vista principal si un paso lo necesita */
   onCambiarTab?: (tab: string) => void
-  /** Lista personalizada de pasos; si no se pasa, usa los 5 pasos por defecto de Exlibris */
   pasos?: PasoTour[]
 }
-
-const PASOS_POR_DEFECTO: PasoTour[] = [
-  {
-    id: 'estanteria-anadir',
-    target: 'tour-anadir-libro',
-    tabRequerida: 'estanteria',
-    titulo: '1. Sube tus primeros libros',
-    descripcion:
-      'Escanea o busca por ISBN para añadir libros a tu estantería. Tú decides cuáles están disponibles para prestar.',
-  },
-  {
-    id: 'clubes',
-    target: 'tour-tab-clubes',
-    titulo: '2. Tus Clubes de lectura',
-    descripcion:
-      'Crea un club privado con amigos o únete con un código de invitación para compartir estantería entre vosotros.',
-  },
-  {
-    id: 'barrio',
-    target: 'tour-tab-barrio',
-    titulo: '3. Préstamo vecinal (Barrio)',
-    descripcion:
-      'Descubre libros disponibles cerca de tu código postal de forma anónima hasta que aceptéis un préstamo.',
-  },
-  {
-    id: 'prestamos',
-    target: 'tour-tab-prestamos',
-    titulo: '4. Gestiona tus préstamos',
-    descripcion:
-      'Aquí verás las peticiones recibidas, los libros que has pedido y el chat para coordinar cada entrega.',
-  },
-  {
-    id: 'perfil',
-    target: 'tour-perfil',
-    titulo: '5. Tu perfil y avisos',
-    descripcion:
-      'Configura tu alias, tu código postal y activa las notificaciones para enterarte al momento cuando te pidan un libro.',
-  },
-]
 
 interface Rectangulo {
   top: number
@@ -78,9 +35,49 @@ export default function TourGuia({
   abiertoManual = false,
   onCerrarManual,
   onCambiarTab,
-  pasos = PASOS_POR_DEFECTO,
+  pasos,
 }: TourGuiaProps) {
-  const supabase = createClient()
+  const supabase = useMemo(() => createClient(), [])
+  const { t } = useIdioma()
+
+  const pasosPorDefecto: PasoTour[] = useMemo(
+    () => [
+      {
+        id: 'estanteria-anadir',
+        target: 'tour-anadir-libro',
+        tabRequerida: 'estanteria',
+        titulo: t.tour.pasos.estanteriaTitulo,
+        descripcion: t.tour.pasos.estanteriaDesc,
+      },
+      {
+        id: 'clubes',
+        target: 'tour-tab-clubes',
+        titulo: t.tour.pasos.clubesTitulo,
+        descripcion: t.tour.pasos.clubesDesc,
+      },
+      {
+        id: 'barrio',
+        target: 'tour-tab-barrio',
+        titulo: t.tour.pasos.barrioTitulo,
+        descripcion: t.tour.pasos.barrioDesc,
+      },
+      {
+        id: 'prestamos',
+        target: 'tour-tab-prestamos',
+        titulo: t.tour.pasos.prestamosTitulo,
+        descripcion: t.tour.pasos.prestamosDesc,
+      },
+      {
+        id: 'perfil',
+        target: 'tour-perfil',
+        titulo: t.tour.pasos.perfilTitulo,
+        descripcion: t.tour.pasos.perfilDesc,
+      },
+    ],
+    [t]
+  )
+
+  const listaPasos = pasos ?? pasosPorDefecto
 
   const [visible, setVisible] = useState(false)
   const [indice, setIndice] = useState(0)
@@ -91,7 +88,6 @@ export default function TourGuia({
   const tooltipRef = useRef<HTMLDivElement | null>(null)
   const [tooltipHeight, setTooltipHeight] = useState(190)
 
-  // Comprobar si el usuario aún no ha visto/completado este tour (solo una vez)
   useEffect(() => {
     let cancelado = false
 
@@ -123,7 +119,6 @@ export default function TourGuia({
     }
   }, [supabase, userId])
 
-  // Permitir relanzar el tour manualmente desde Perfil
   useEffect(() => {
     if (abiertoManual) {
       setIndice(0)
@@ -131,7 +126,7 @@ export default function TourGuia({
     }
   }, [abiertoManual])
 
-  const pasoActual = pasos[indice]
+  const pasoActual = listaPasos[indice]
 
   const medirElemento = useCallback(() => {
     if (!visible || !pasoActual || typeof window === 'undefined') return
@@ -154,7 +149,6 @@ export default function TourGuia({
     })
   }, [visible, pasoActual])
 
-  // Cambiar de pestaña si el paso lo exige y medir tras pintar el DOM
   useEffect(() => {
     if (!visible || !pasoActual) return
 
@@ -187,7 +181,7 @@ export default function TourGuia({
     if (tooltipRef.current) {
       setTooltipHeight(tooltipRef.current.offsetHeight || 190)
     }
-  }, [indice, visible, rect])
+  }, [indice, visible, rect, t])
 
   const finalizarTour = async () => {
     if (guardando) return
@@ -209,9 +203,8 @@ export default function TourGuia({
 
   if (!visible || !pasoActual) return null
 
-  const esUltimo = indice === pasos.length - 1
+  const esUltimo = indice === listaPasos.length - 1
 
-  // Cálculo seguro de posición del bocadillo para que nunca se corte en móvil
   const margenLateral = 16
   const anchoTooltip = Math.min(340, viewport.width - margenLateral * 2)
 
@@ -245,7 +238,6 @@ export default function TourGuia({
 
   return (
     <div className="fixed inset-0 z-[70] pointer-events-auto">
-      {/* Fondo oscurecido con ventana recortada sobre el elemento */}
       {rect ? (
         <div
           style={{
@@ -264,7 +256,6 @@ export default function TourGuia({
         <div className="fixed inset-0 bg-stone-950/72 transition-opacity" />
       )}
 
-      {/* Bocadillo explicativo */}
       <div
         ref={tooltipRef}
         style={{
@@ -276,7 +267,6 @@ export default function TourGuia({
         }}
         className="bg-white rounded-2xl p-4 shadow-2xl border border-stone-200 text-stone-900 z-[71]"
       >
-        {/* Flecha apuntando al elemento */}
         {rect && (
           <span
             style={{ left: flechaLeft - 7 }}
@@ -292,7 +282,7 @@ export default function TourGuia({
           <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
             <Sparkles className="w-3 h-3 text-emerald-600" />
             <span>
-              {indice + 1} / {pasos.length}
+              {indice + 1} / {listaPasos.length}
             </span>
           </span>
 
@@ -301,7 +291,7 @@ export default function TourGuia({
             onClick={finalizarTour}
             className="inline-flex items-center gap-1 text-[11px] font-medium text-stone-400 hover:text-stone-700 cursor-pointer"
           >
-            <span>Saltar</span>
+            <span>{t.tour.saltar}</span>
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -313,9 +303,8 @@ export default function TourGuia({
           {pasoActual.descripcion}
         </p>
 
-        {/* Barra de progreso */}
         <div className="flex gap-1 mt-3.5">
-          {pasos.map((p, i) => (
+          {listaPasos.map((p, i) => (
             <span
               key={p.id}
               className={`h-1 flex-1 rounded-full transition-colors ${
@@ -325,7 +314,6 @@ export default function TourGuia({
           ))}
         </div>
 
-        {/* Botones de navegación */}
         <div className="flex items-center justify-between gap-2 mt-3.5 pt-2.5 border-t border-stone-100">
           <button
             type="button"
@@ -334,7 +322,7 @@ export default function TourGuia({
             className="px-3 py-1.5 rounded-xl text-xs font-medium text-stone-600 hover:bg-stone-100 disabled:opacity-35 disabled:pointer-events-none inline-flex items-center gap-1 cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Atrás</span>
+            <span>{t.tour.atras}</span>
           </button>
 
           {esUltimo ? (
@@ -344,15 +332,15 @@ export default function TourGuia({
               className="px-4 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs cursor-pointer"
             >
               <Check className="w-3.5 h-3.5" />
-              <span>¡Empezar!</span>
+              <span>{t.tour.empezar}</span>
             </button>
           ) : (
             <button
               type="button"
-              onClick={() => setIndice((prev) => Math.min(pasos.length - 1, prev + 1))}
+              onClick={() => setIndice((prev) => Math.min(listaPasos.length - 1, prev + 1))}
               className="px-4 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs cursor-pointer"
             >
-              <span>Siguiente</span>
+              <span>{t.tour.siguiente}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           )}

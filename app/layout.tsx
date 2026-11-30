@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import { Geist, Geist_Mono } from 'next/font/google'
 import './globals.css'
+import { IdiomaProvider } from '@/context/IdiomaContext'
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -39,15 +40,17 @@ export const viewport: Viewport = {
   maximumScale: 1,
 }
 
+
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode
 }>) {
   return (
-    <html lang="es">
+    <html lang="es" suppressHydrationWarning>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
-        {children}
+        <IdiomaProvider>{children}</IdiomaProvider>
       </body>
     </html>
   )

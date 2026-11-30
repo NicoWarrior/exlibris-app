@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/utils/supabase/client'
 import { activarNotificacionesPush, enviarNotificacionPush } from '@/utils/notificaciones'
+import { useIdioma } from '@/context/IdiomaContext'
+import SelectorIdioma from '@/components/SelectorIdioma'
 import IsbnScanner from '@/components/IsbnScanner'
 import ClubesTab from '@/components/ClubesTab'
 import ExplorarLocalTab from '@/components/ExplorarLocalTab'
@@ -13,7 +15,7 @@ import PerfilModal from '@/components/PerfilModal'
 import FeedbackModal from '@/components/FeedbackModal'
 import PortadaLibro from '@/components/PortadaLibro'
 import InstalarAppBanner from '@/components/InstalarAppBanner'
-import TourGuia, { PasoTour } from '@/components/TourGuia'
+import TourGuia from '@/components/TourGuia'
 import {
   ArrowLeftRight,
   Award,
@@ -64,18 +66,21 @@ interface LibroDeseo {
   estado_actual?: string | null
 }
 
-const ETIQUETAS_PANTALLA: Record<'estanteria' | 'clubes' | 'barrio' | 'prestamos', string> = {
-  estanteria: 'Estantería',
-  clubes: 'Clubes',
-  barrio: 'Barrio',
-  prestamos: 'Préstamos',
-}
-
 export default function Home() {
+  const { t } = useIdioma()
+
+  const etiquetasPantalla: Record<'estanteria' | 'clubes' | 'barrio' | 'prestamos', string> = {
+    estanteria: t.nav.estanteria,
+    clubes: t.nav.clubes,
+    barrio: t.nav.barrio,
+    prestamos: t.nav.prestamos,
+  }
+
   const [user, setUser] = useState<any>(null)
   const [aliasUsuario, setAliasUsuario] = useState<string>('')
   const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState<'estanteria' | 'clubes' | 'barrio' | 'prestamos'>('estanteria')
+
   useEffect(() => {
     if (typeof window === 'undefined') return
     const params = new URLSearchParams(window.location.search)
@@ -83,6 +88,7 @@ export default function Home() {
       setTab('clubes')
     }
   }, [])
+
   const [misLibros, setMisLibros] = useState<LibroEstanteria[]>([])
   const [notificacionesPrestamosCount, setNotificacionesPrestamosCount] = useState(0)
   const [showScanner, setShowScanner] = useState(false)
@@ -96,58 +102,18 @@ export default function Home() {
   const [listaDeseos, setListaDeseos] = useState<LibroDeseo[]>([])
   const [pidiendoDeseoId, setPidiendoDeseoId] = useState<string | null>(null)
 
-  // Estados de visualización y filtrado de Mi Estantería
   const [vistaEstanteria, setVistaEstanteria] = useState<'grid' | 'lista'>('grid')
   const [busquedaEstanteria, setBusquedaEstanteria] = useState('')
   const [estadoFiltro, setEstadoFiltro] = useState<'todos' | 'disponible' | 'prestado'>('todos')
   const [generoFiltro, setGeneroFiltro] = useState<string>('Todos')
 
   const supabase = useMemo(() => createClient(), [])
-
-  // Guía de tour para usuarios
   const [verGuiaManual, setVerGuiaManual] = useState(false)
 
-  const pasosExlibris: PasoTour[] = useMemo(
-    () => [
-      {
-        id: 'estanteria-escanear',
-        target: 'tour-anadir-libro',
-        tabRequerida: 'estanteria',
-        titulo: '1. Sube tus primeros libros',
-        descripcion:
-          'Escanea el código de barras (ISBN) para añadir tus libros físicos a tu estantería y elegir cuáles quieres prestar.',
-      },
-      {
-        id: 'clubes',
-        target: 'tour-tab-clubes',
-        titulo: '2. Tus Clubes de lectura',
-        descripcion:
-          'Crea un club privado o únete con un código de invitación para compartir estantería con amigos o familia.',
-      },
-      {
-        id: 'barrio',
-        target: 'tour-tab-barrio',
-        titulo: '3. Préstamo vecinal (Barrio)',
-        descripcion:
-          'Explora libros disponibles cerca de tu código postal de forma anónima hasta que aceptéis un préstamo.',
-      },
-      {
-        id: 'prestamos',
-        target: 'tour-tab-prestamos',
-        titulo: '4. Gestiona tus préstamos',
-        descripcion:
-          'Revisa peticiones recibidas, tus libros solicitados y el chat para coordinar la entrega y devolución.',
-      },
-      {
-        id: 'perfil',
-        target: 'tour-perfil',
-        titulo: '5. Tu perfil y avisos',
-        descripcion:
-          'Ajusta tu alias, tu código postal y activa las notificaciones para recibir avisos cuando te pidan un libro.',
-      },
-    ],
-    []
-  )
+  const traducirGenero = (genero?: string | null) => {
+    if (!genero) return t.generos.Otros || 'Otros'
+    return t.generos[genero] || genero
+  }
 
   const sincronizarPerfilInicial = useCallback(
     async (authUser: any) => {
@@ -202,7 +168,7 @@ export default function Home() {
               libros_catalogo: catalogoData?.find((c) => c.isbn === ej.isbn) || {
                 isbn: ej.isbn,
                 titulo: `ISBN: ${ej.isbn}`,
-                autor: 'Sin datos en catálogo',
+                autor: t.estanteria.sinDatosCatalogo,
                 portada_url: '',
                 genero: 'Otros',
                 sinopsis: null,
@@ -278,7 +244,7 @@ export default function Home() {
         setListaDeseos([])
       }
     },
-    [supabase]
+    [supabase, t.estanteria.sinDatosCatalogo]
   )
 
   const eliminarDeseo = async (deseoId: string) => {
@@ -301,7 +267,7 @@ export default function Home() {
     })
 
     if (error) {
-      alert(`No se pudo solicitar el préstamo: ${error.message}`)
+      alert(`${t.estanteria.errorPedirPrestamo}: ${error.message}`)
       setPidiendoDeseoId(null)
       return
     }
@@ -312,13 +278,13 @@ export default function Home() {
 
     enviarNotificacionPush({
       destinatarioId: deseo.propietario_id,
-      titulo: 'Nueva solicitud de préstamo',
-      cuerpo: `Te han pedido prestado "${deseo.titulo}"`,
+      titulo: t.estanteria.notificacionNuevaSolicitudTitulo,
+      cuerpo: `${t.estanteria.notificacionNuevaSolicitudCuerpo} "${deseo.titulo}"`,
       url: '/',
     })
 
     await cargarDatos(user.id)
-    alert(`Solicitud enviada a ${deseo.propietario_nombre || 'su propietario'}.`)
+    alert(`${t.estanteria.solicitudEnviadaA} ${deseo.propietario_nombre || t.estanteria.suPropietario}.`)
   }
 
   useEffect(() => {
@@ -414,7 +380,7 @@ export default function Home() {
     setActivandoPush(false)
     if (ok) {
       setPushActivo(true)
-      alert('¡Notificaciones activadas en este dispositivo!')
+      alert(t.common.notificacionesActivadasAlert)
     }
   }
 
@@ -453,7 +419,7 @@ export default function Home() {
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-stone-50 text-stone-600">
-        Cargando biblioteca...
+        {t.common.cargandoBiblioteca}
       </div>
     )
   }
@@ -461,31 +427,32 @@ export default function Home() {
   if (!user) {
     return (
       <main className="min-h-screen flex flex-col items-center justify-center bg-stone-50 px-6 text-center">
-        <div className="max-w-md w-full bg-white p-8 rounded-2xl shadow-sm border border-stone-200">
+        <div className="max-w-md w-full bg-white p-8 rounded-2xl shadow-sm border border-stone-200 relative">
+          <div className="flex justify-end mb-2">
+            <SelectorIdioma />
+          </div>
           <img
             src="/logo.png"
             alt="Exlibris"
             className="w-20 h-20 rounded-2xl object-cover mx-auto mb-5 shadow-xs border border-stone-200/80"
           />
           <h1 className="text-2xl font-bold text-stone-900 mb-2">Exlibris</h1>
-          <p className="text-stone-600 text-sm mb-8">
-            Tu estantería digital compartida. Escanea tus libros físicos, únete a clubes de lectura y presta ejemplares a tus amigos o vecinos.
-          </p>
+          <p className="text-stone-600 text-sm mb-8">{t.login.subtitulo}</p>
           <button
             onClick={handleLogin}
             className="w-full py-3 px-4 bg-stone-900 hover:bg-stone-800 text-white font-medium rounded-xl transition flex items-center justify-center gap-3 cursor-pointer"
           >
-            Continuar con Google
+            {t.login.continuarGoogle}
           </button>
           <p className="text-[11px] text-stone-400 mt-5 leading-relaxed">
-            Al continuar, aceptas nuestros{' '}
+            {t.login.aceptoPre}
             <Link
               href="/privacidad"
               className="text-stone-600 underline hover:text-emerald-700 transition"
             >
-              Términos de Uso y Política de Privacidad
+              {t.login.terminosLink}
             </Link>
-            .
+            {t.login.aceptoPost}
           </p>
         </div>
       </main>
@@ -495,21 +462,24 @@ export default function Home() {
   return (
     <div className="min-h-screen bg-stone-50 pb-24">
       <header className="bg-white border-b border-stone-200 sticky top-0 z-10">
-        <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between">
-          <div className="flex items-center gap-2.5 font-bold text-stone-900 text-lg">
+        <div className="max-w-3xl mx-auto px-3 sm:px-4 h-14 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 font-bold text-stone-900 text-base sm:text-lg min-w-0">
             <img
               src="/logo.png"
               alt="Exlibris"
               className="w-8 h-8 rounded-lg object-cover shrink-0 border border-stone-200/80"
             />
-            <span>Exlibris</span>
+            <span className="truncate">Exlibris</span>
           </div>
-          <div className="flex items-center gap-1.5">
+
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            <SelectorIdioma />
+
             <button
               type="button"
               onClick={() => setShowFeedback(true)}
               className="p-2 rounded-lg border border-stone-200/80 text-stone-600 hover:text-emerald-700 hover:bg-emerald-50/70 hover:border-emerald-200 transition cursor-pointer"
-              title="Reportar un fallo o enviar una sugerencia a Nico"
+              title={t.common.feedbackTitle}
             >
               <MessageSquarePlus className="w-4 h-4" />
             </button>
@@ -523,11 +493,7 @@ export default function Home() {
                   ? 'text-emerald-700 bg-emerald-50/70 border-emerald-200'
                   : 'text-amber-700 bg-amber-50 border-amber-200 hover:bg-amber-100'
               }`}
-              title={
-                pushActivo
-                  ? 'Notificaciones activadas en este dispositivo'
-                  : 'Activar notificaciones push en este dispositivo'
-              }
+              title={pushActivo ? t.common.notificacionesOn : t.common.notificacionesOff}
             >
               {pushActivo ? <BellRing className="w-4 h-4" /> : <Bell className="w-4 h-4" />}
             </button>
@@ -536,17 +502,19 @@ export default function Home() {
               type="button"
               data-tour="tour-perfil"
               onClick={() => setShowPerfil(true)}
-              className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-stone-700 hover:bg-stone-100 border border-stone-200/80 flex items-center gap-1.5 cursor-pointer"
-              title="Editar alias y código postal"
+              className="px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium text-stone-700 hover:bg-stone-100 border border-stone-200/80 flex items-center gap-1.5 cursor-pointer"
+              title={t.common.editarPerfilTitle}
             >
-              <UserCircle2 className="w-4 h-4 text-emerald-700" />
-              <span className="max-w-[105px] truncate">{aliasUsuario || 'Mi perfil'}</span>
+              <UserCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+              <span className="max-w-[72px] sm:max-w-[105px] truncate">
+                {aliasUsuario || t.common.miPerfil}
+              </span>
             </button>
 
             <button
               onClick={handleLogout}
               className="p-2 text-stone-500 hover:text-stone-800 rounded-lg hover:bg-stone-100 cursor-pointer"
-              title="Cerrar sesión"
+              title={t.common.cerrarSesion}
             >
               <LogOut className="w-4 h-4" />
             </button>
@@ -558,18 +526,20 @@ export default function Home() {
         <InstalarAppBanner />
         {tab === 'estanteria' && (
           <>
-            {/* Cabecera con contador y botón escanear */}
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h1 className="text-lg font-bold text-stone-900">Mi Estantería</h1>
+                <h1 className="text-lg font-bold text-stone-900">{t.estanteria.titulo}</h1>
                 <p className="text-xs text-stone-500">
-                  {misLibros.length} {misLibros.length === 1 ? 'ejemplar' : 'ejemplares'}
+                  {misLibros.length}{' '}
+                  {misLibros.length === 1
+                    ? t.estanteria.ejemplarSingular
+                    : t.estanteria.ejemplarPlural}
                   {misLibros.length > 0 && (
                     <span>
                       {' '}
-                      · {resumenContadores.disponibles} en casa
+                      · {resumenContadores.disponibles} {t.estanteria.enCasa}
                       {resumenContadores.prestados > 0 &&
-                        ` · ${resumenContadores.prestados} prestados`}
+                        ` · ${resumenContadores.prestados} ${t.estanteria.prestados}`}
                     </span>
                   )}
                 </p>
@@ -580,11 +550,10 @@ export default function Home() {
                 className="py-2 px-3.5 bg-emerald-700 hover:bg-emerald-800 text-white font-medium rounded-xl text-xs flex items-center gap-1.5 shadow-sm transition cursor-pointer"
               >
                 <ScanBarcode className="w-4 h-4" />
-                <span>Escanear ISBN</span>
+                <span>{t.estanteria.escanearIsbn}</span>
               </button>
             </div>
 
-            {/* Selector Mis libros vs Lista Por leer */}
             <div className="grid grid-cols-2 gap-1.5 bg-stone-200/70 p-1 rounded-xl text-xs font-semibold mb-4">
               <button
                 type="button"
@@ -595,7 +564,7 @@ export default function Home() {
                     : 'text-stone-600 hover:text-stone-900'
                 }`}
               >
-                Mis libros ({misLibros.length})
+                {t.estanteria.misLibros} ({misLibros.length})
               </button>
               <button
                 type="button"
@@ -607,7 +576,9 @@ export default function Home() {
                 }`}
               >
                 <Bookmark className="w-3.5 h-3.5 text-amber-600" />
-                <span>¡Me lo apunto! ({listaDeseos.length})</span>
+                <span>
+                  {t.estanteria.meLoApunto} ({listaDeseos.length})
+                </span>
               </button>
             </div>
 
@@ -616,10 +587,10 @@ export default function Home() {
                 <div className="bg-white border border-dashed border-stone-300 rounded-2xl p-10 text-center">
                   <Bookmark className="w-10 h-10 text-stone-300 mx-auto mb-3" />
                   <h2 className="font-semibold text-stone-800 mb-1 text-sm">
-                    Tu lista ¡Me lo apunto! está vacía
+                    {t.estanteria.deseosVaciaTitulo}
                   </h2>
                   <p className="text-xs text-stone-500 max-w-xs mx-auto">
-                    Cuando veas un libro interesante en tus clubes, pulsa el icono de marcapáginas para guardarlo aquí y pedirlo cuando vayas a leerlo.
+                    {t.estanteria.deseosVaciaDesc}
                   </p>
                 </div>
               ) : (
@@ -649,7 +620,7 @@ export default function Home() {
                           <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                             {deseo.propietario_nombre && (
                               <span className="text-[10px] text-stone-500">
-                                De{' '}
+                                {t.estanteria.dePropietario}{' '}
                                 <strong className="text-stone-700">
                                   {deseo.propietario_nombre}
                                 </strong>
@@ -663,7 +634,9 @@ export default function Home() {
                                     : 'bg-amber-100 text-amber-800'
                                 }`}
                               >
-                                {disponibleAhora ? 'Disponible ahora' : 'Prestado ahora'}
+                                {disponibleAhora
+                                  ? t.estanteria.disponibleAhora
+                                  : t.estanteria.prestadoAhora}
                               </span>
                             )}
                           </div>
@@ -678,13 +651,17 @@ export default function Home() {
                               className="py-1.5 px-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
                             >
                               <Send className="w-3 h-3" />
-                              <span>{pidiendoDeseoId === deseo.id ? 'Pidiendo...' : 'Pedir'}</span>
+                              <span>
+                                {pidiendoDeseoId === deseo.id
+                                  ? t.estanteria.pidiendo
+                                  : t.estanteria.pedir}
+                              </span>
                             </button>
                           )}
                           <button
                             type="button"
                             onClick={() => eliminarDeseo(deseo.id)}
-                            title="Quitar de ¡Me lo apunto!"
+                            title={t.estanteria.quitarDeseoTitle}
                             className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -698,21 +675,22 @@ export default function Home() {
             ) : misLibros.length === 0 ? (
               <div className="bg-white border border-dashed border-stone-300 rounded-2xl p-10 text-center">
                 <BookOpen className="w-10 h-10 text-stone-300 mx-auto mb-3" />
-                <h2 className="font-semibold text-stone-800 mb-1 text-sm">Tu estantería está vacía</h2>
+                <h2 className="font-semibold text-stone-800 mb-1 text-sm">
+                  {t.estanteria.estanteriaVaciaTitulo}
+                </h2>
                 <p className="text-xs text-stone-500 mb-5 max-w-xs mx-auto">
-                  Pulsa el botón para escanear el código de barras de un libro y añadirlo a tu colección.
+                  {t.estanteria.estanteriaVaciaDesc}
                 </p>
                 <button
                   onClick={() => setShowScanner(true)}
                   className="py-2 px-4 bg-stone-900 text-white text-xs font-medium rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
-                  Añadir primer libro
+                  {t.estanteria.anadirPrimerLibro}
                 </button>
               </div>
             ) : (
               <div className="space-y-3.5">
-                {/* Barra de búsqueda + selector de vista */}
                 <div className="flex items-center gap-2">
                   <div className="relative flex-1">
                     <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -720,7 +698,7 @@ export default function Home() {
                       type="text"
                       value={busquedaEstanteria}
                       onChange={(e) => setBusquedaEstanteria(e.target.value)}
-                      placeholder="Buscar en mi biblioteca por título o autor..."
+                      placeholder={t.estanteria.buscarPlaceholder}
                       className="w-full pl-9 pr-8 py-2 bg-white border border-stone-200 rounded-xl text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-emerald-600"
                     />
                     {busquedaEstanteria && (
@@ -743,7 +721,7 @@ export default function Home() {
                           ? 'bg-emerald-700 text-white'
                           : 'text-stone-500 hover:text-stone-800'
                       }`}
-                      title="Vista estantería (portadas)"
+                      title={t.estanteria.vistaGridTitle}
                     >
                       <LayoutGrid className="w-4 h-4" />
                     </button>
@@ -755,21 +733,26 @@ export default function Home() {
                           ? 'bg-emerald-700 text-white'
                           : 'text-stone-500 hover:text-stone-800'
                       }`}
-                      title="Vista lista detallada"
+                      title={t.estanteria.vistaListaTitle}
                     >
                       <List className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
 
-                {/* Filtros de estado + píldoras de género */}
                 <div className="space-y-2">
                   <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
                     {(
                       [
-                        { id: 'todos', label: `Todos (${misLibros.length})` },
-                        { id: 'disponible', label: `En casa (${resumenContadores.disponibles})` },
-                        { id: 'prestado', label: `Prestados (${resumenContadores.prestados})` },
+                        { id: 'todos', label: `${t.estanteria.filtroTodos} (${misLibros.length})` },
+                        {
+                          id: 'disponible',
+                          label: `${t.estanteria.filtroEnCasa} (${resumenContadores.disponibles})`,
+                        },
+                        {
+                          id: 'prestado',
+                          label: `${t.estanteria.filtroPrestados} (${resumenContadores.prestados})`,
+                        },
                       ] as const
                     ).map((f) => (
                       <button
@@ -800,18 +783,17 @@ export default function Home() {
                               : 'bg-stone-200/70 text-stone-700 hover:bg-stone-200'
                           }`}
                         >
-                          {gen}
+                          {gen === 'Todos' ? t.estanteria.generoTodos : traducirGenero(gen)}
                         </button>
                       ))}
                     </div>
                   )}
                 </div>
 
-                {/* Resultados vacíos al filtrar */}
                 {librosFiltrados.length === 0 ? (
                   <div className="bg-white border border-stone-200 rounded-2xl p-8 text-center">
                     <p className="text-xs font-semibold text-stone-700">
-                      No hay libros que coincidan con los filtros actuales
+                      {t.estanteria.sinResultadosFiltro}
                     </p>
                     <button
                       type="button"
@@ -822,11 +804,10 @@ export default function Home() {
                       }}
                       className="mt-3 px-3 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-lg text-xs font-medium cursor-pointer"
                     >
-                      Limpiar filtros
+                      {t.estanteria.limpiarFiltros}
                     </button>
                   </div>
                 ) : vistaEstanteria === 'grid' ? (
-                  /* VISTA CUADRÍCULA COMPACTA (ESTANTERÍA VISUAL) */
                   <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2.5 sm:gap-3">
                     {librosFiltrados.map((item) => (
                       <div
@@ -841,7 +822,6 @@ export default function Home() {
                             isbn={item.libros_catalogo?.isbn}
                           />
 
-                          {/* Badges superiores compactos */}
                           <div className="absolute top-1.5 left-1.5 flex flex-col gap-1">
                             {item.libros_catalogo?.premios && (
                               <span
@@ -853,7 +833,7 @@ export default function Home() {
                             )}
                             {item.visible_local && (
                               <span
-                                title="Visible de forma anónima en tu código postal"
+                                title={t.estanteria.visibleBarrioTitle}
                                 className="bg-sky-600/95 text-white p-1 rounded-full shadow-xs"
                               >
                                 <MapPin className="w-2.5 h-2.5" />
@@ -861,10 +841,9 @@ export default function Home() {
                             )}
                           </div>
 
-                          {/* Indicador de estado compacto */}
                           {item.estado === 'disponible' ? (
                             <span
-                              title="Disponible en casa"
+                              title={t.estanteria.disponibleEnCasaTitle}
                               className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white shadow-xs"
                             />
                           ) : (
@@ -875,7 +854,9 @@ export default function Home() {
                                   : 'bg-amber-500/95 text-white'
                               }`}
                             >
-                              {item.estado === 'prestado' ? 'Prestado' : 'No disp.'}
+                              {item.estado === 'prestado'
+                                ? t.estanteria.estadoPrestado
+                                : t.estanteria.estadoNoDispCorto}
                             </span>
                           )}
                         </div>
@@ -892,7 +873,6 @@ export default function Home() {
                     ))}
                   </div>
                 ) : (
-                  /* VISTA LISTA COMPACTA */
                   <div className="space-y-2">
                     {librosFiltrados.map((item) => (
                       <div
@@ -923,10 +903,10 @@ export default function Home() {
                               }`}
                             >
                               {item.estado === 'disponible'
-                                ? 'Disponible'
+                                ? t.estanteria.estadoDisponible
                                 : item.estado === 'prestado'
-                                ? 'Prestado'
-                                : 'No disponible'}
+                                ? t.estanteria.estadoPrestado
+                                : t.estanteria.estadoNoDisponible}
                             </span>
                           </div>
 
@@ -937,19 +917,19 @@ export default function Home() {
                           <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
                             {item.libros_catalogo?.genero && (
                               <span className="text-[10px] font-medium bg-stone-100 text-stone-600 px-2 py-0.5 rounded-md">
-                                {item.libros_catalogo.genero}
+                                {traducirGenero(item.libros_catalogo.genero)}
                               </span>
                             )}
                             {item.visible_local && (
                               <span className="text-[10px] font-medium bg-sky-50 text-sky-700 px-2 py-0.5 rounded-md inline-flex items-center gap-1">
                                 <MapPin className="w-2.5 h-2.5" />
-                                Barrio
+                                {t.estanteria.badgeBarrio}
                               </span>
                             )}
                             {item.libros_catalogo?.premios && (
                               <span className="text-[10px] font-medium bg-amber-50 text-amber-800 px-2 py-0.5 rounded-md inline-flex items-center gap-1">
                                 <Award className="w-2.5 h-2.5" />
-                                Premiado
+                                {t.estanteria.badgePremiado}
                               </span>
                             )}
                           </div>
@@ -989,7 +969,7 @@ export default function Home() {
             }`}
           >
             <BookOpen className="w-5 h-5" />
-            <span>Estantería</span>
+            <span>{t.nav.estanteria}</span>
           </button>
 
           <button
@@ -1000,7 +980,7 @@ export default function Home() {
             }`}
           >
             <Users className="w-5 h-5" />
-            <span>Clubes</span>
+            <span>{t.nav.clubes}</span>
           </button>
 
           <button
@@ -1011,7 +991,7 @@ export default function Home() {
             }`}
           >
             <MapPin className="w-5 h-5" />
-            <span>Barrio</span>
+            <span>{t.nav.barrio}</span>
           </button>
 
           <button
@@ -1029,7 +1009,7 @@ export default function Home() {
                 </span>
               )}
             </div>
-            <span>Préstamos</span>
+            <span>{t.nav.prestamos}</span>
           </button>
         </div>
       </nav>
@@ -1062,12 +1042,11 @@ export default function Home() {
         onClose={() => setShowFeedback(false)}
         userId={user.id}
         nombreUsuario={aliasUsuario || user.email || 'Usuario'}
-        pantallaActual={ETIQUETAS_PANTALLA[tab]}
+        pantallaActual={etiquetasPantalla[tab]}
       />
 
       <TourGuia
         userId={user.id}
-        pasos={pasosExlibris}
         abiertoManual={verGuiaManual}
         onCerrarManual={() => setVerGuiaManual(false)}
         onCambiarTab={(nuevaTab) => {
