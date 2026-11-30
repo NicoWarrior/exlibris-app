@@ -13,6 +13,20 @@ interface PortadaLibroProps {
   onImagenRota?: () => void
 }
 
+interface GoogleBookIdentifier {
+  identifier?: string
+}
+
+interface GoogleBookVolumeItem {
+  volumeInfo?: {
+    industryIdentifiers?: GoogleBookIdentifier[]
+    imageLinks?: {
+      thumbnail?: string
+      smallThumbnail?: string
+    }
+  }
+}
+
 const CACHE_KEY = 'exlibris_portadas_cache_v4'
 const memoriaCache = new Map<string, string>()
 const isbnsActualizadosEnDb = new Set<string>()
@@ -82,12 +96,10 @@ function buscarEnGoogleBooksEnCola(isbn: string): Promise<string | null> {
 
           const res = await fetch(endpoint)
           if (res.ok) {
-            const data = await res.json()
-            const itemCoincidente = (data.items || []).find((item: any) => {
+            const data = (await res.json()) as { items?: GoogleBookVolumeItem[] }
+            const itemCoincidente = (data.items || []).find((item) => {
               const ids = item?.volumeInfo?.industryIdentifiers || []
-              return ids.some(
-                (idObj: any) => normalizarIsbn(idObj?.identifier) === isbn
-              )
+              return ids.some((idObj) => normalizarIsbn(idObj?.identifier) === isbn)
             })
 
             const thumb =
@@ -186,7 +198,9 @@ export default function PortadaLibro({
   if (!urlActiva || errorFinal) {
     return (
       <div className="w-full h-full bg-gradient-to-br from-stone-100 to-stone-200/80 flex flex-col items-center justify-center text-stone-400 p-3 text-center select-none">
-        <BookOpen className={compacto ? 'w-4 h-4 text-stone-400' : 'w-6 h-6 text-stone-400 mb-1.5'} />
+        <BookOpen
+          className={compacto ? 'w-4 h-4 text-stone-400' : 'w-6 h-6 text-stone-400 mb-1.5'}
+        />
         {!compacto && (
           <span className="text-[11px] font-medium text-stone-500 line-clamp-3 leading-tight">
             {alt}

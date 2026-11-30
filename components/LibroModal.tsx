@@ -5,6 +5,7 @@ import { createClient } from '@/utils/supabase/client'
 import { comprimirImagen } from '@/utils/comprimirImagen'
 import { GENEROS_ESTANDAR, normalizarGenero } from '@/utils/generos'
 import { enviarNotificacionPush } from '@/utils/notificaciones'
+import { useIdioma } from '@/context/IdiomaContext'
 import PortadaLibro from '@/components/PortadaLibro'
 import CriticasPrensaLibro from '@/components/CriticasPrensaLibro'
 import { enviarNotificacionEmail } from '@/utils/notificacionesEmail'
@@ -90,7 +91,14 @@ function extraerPremios(categories?: string[], description?: string): string | n
 }
 
 export default function LibroModal({ libro, onClose, onActualizado }: LibroModalProps) {
+  const { t } = useIdioma()
+  const m = t.libroModal
   const supabase = createClient()
+
+  const traducirGenero = (g?: string | null) => {
+    if (!g) return t.generos.Otros || 'Otros'
+    return t.generos[g] || g
+  }
 
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
   const [estado, setEstado] = useState(libro?.estado || 'disponible')
@@ -175,12 +183,14 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
         const esDelClub = Boolean(clubIdActual) && r.club_id === clubIdActual
         const perfil = perfilesData?.find((p) => p.id === r.usuario_id)
 
-        let nombreMostrar = 'Lector de Exlibris'
+        let nombreMostrar = m.lectorExlibrisDefault
         if (esPropia) {
-          nombreMostrar = perfil?.nombre || perfil?.nombre_usuario || 'Tú'
+          nombreMostrar = perfil?.nombre || perfil?.nombre_usuario || m.tuNombre
         } else if (esDelClub) {
           nombreMostrar =
-            perfil?.nombre || perfil?.nombre_usuario || `Miembro #${r.usuario_id.slice(0, 4)}`
+            perfil?.nombre ||
+            perfil?.nombre_usuario ||
+            `${m.miembroPrefijo}${r.usuario_id.slice(0, 4)}`
         }
 
         return {
@@ -198,7 +208,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
       setResenas(combinadas)
       setCargandoResenas(false)
     },
-    [supabase]
+    [supabase, m.lectorExlibrisDefault, m.tuNombre, m.miembroPrefijo]
   )
 
   useEffect(() => {
@@ -251,7 +261,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
           setCodigoPostalUsuario(perfilData?.codigo_postal || null)
 
           if (membresias && membresias.length > 0) {
-            const ids = membresias.map((m) => m.club_id)
+            const ids = membresias.map((mb) => mb.club_id)
             const { data: clubesData } = await supabase
               .from('clubes')
               .select('id, nombre')
@@ -292,7 +302,10 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
     cargarDatosModal()
 
     const faltaTituloOAutor =
-      libro.titulo.startsWith('Libro ISBN ') || libro.autor === 'Autor desconocido'
+      libro.titulo.startsWith(m.libroIsbnPrefijo) ||
+      libro.titulo.startsWith('Libro ISBN ') ||
+      libro.autor === m.autorDesconocido ||
+      libro.autor === 'Autor desconocido'
     const faltaGeneroLimpio =
       !libro.genero || libro.genero === 'Otros' || libro.genero.includes('/')
     const faltaPortada = !libro.portada_url
@@ -320,18 +333,26 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
           const nuevosPremios =
             libro.premios || extraerPremios(info?.categories, info?.description) || ''
 
-          if (info?.title && nuevoTitulo.startsWith('Libro ISBN ')) {
+          if (
+            info?.title &&
+            (nuevoTitulo.startsWith(m.libroIsbnPrefijo) || nuevoTitulo.startsWith('Libro ISBN '))
+          ) {
             nuevoTitulo = info.title
           }
           if (
             Array.isArray(info?.authors) &&
             info.authors.length > 0 &&
-            nuevoAutor === 'Autor desconocido'
+            (nuevoAutor === m.autorDesconocido || nuevoAutor === 'Autor desconocido')
           ) {
             nuevoAutor = info.authors.join(', ')
           }
 
-          if (nuevoTitulo.startsWith('Libro ISBN ') || nuevoAutor === 'Autor desconocido') {
+          if (
+            nuevoTitulo.startsWith(m.libroIsbnPrefijo) ||
+            nuevoTitulo.startsWith('Libro ISBN ') ||
+            nuevoAutor === m.autorDesconocido ||
+            nuevoAutor === 'Autor desconocido'
+          ) {
             const resOL = await fetch(
               `https://openlibrary.org/api/books?bibkeys=ISBN:${libro.isbn}&format=json&jscmd=data`
             )
@@ -339,13 +360,17 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
               const dataOL = await resOL.json()
               const libroOL = dataOL[`ISBN:${libro.isbn}`]
               if (libroOL) {
-                if (nuevoTitulo.startsWith('Libro ISBN ') && libroOL.title) {
+                if (
+                  (nuevoTitulo.startsWith(m.libroIsbnPrefijo) ||
+                    nuevoTitulo.startsWith('Libro ISBN ')) &&
+                  libroOL.title
+                ) {
                   nuevoTitulo = libroOL.subtitle
                     ? `${libroOL.title}: ${libroOL.subtitle}`
                     : libroOL.title
                 }
                 if (
-                  nuevoAutor === 'Autor desconocido' &&
+                  (nuevoAutor === m.autorDesconocido || nuevoAutor === 'Autor desconocido') &&
                   Array.isArray(libroOL.authors) &&
                   libroOL.authors.length > 0
                 ) {
@@ -405,7 +430,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
       }
       enriquecerCatalogo()
     }
-  }, [libro, supabase, cargarResenasGlobales])
+  }, [libro, supabase, cargarResenasGlobales, m.libroIsbnPrefijo, m.autorDesconocido])
 
   useEffect(() => {
     if (currentUserId && resenas.length > 0) {
@@ -453,7 +478,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
         setEnListaDeseos(true)
         onActualizadoRef.current()
       } else {
-        alert(`No se pudo guardar en ¡Me lo apunto!: ${error.message}`)
+        alert(`${m.errorGuardarDeseo}: ${error.message}`)
       }
     }
 
@@ -475,13 +500,13 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
           .single()
 
         if (ejError || !ejInfo?.propietario_id) {
-          throw new Error('No se pudo localizar al propietario del ejemplar.')
+          throw new Error(m.errorLocalizarPropietario)
         }
         propietarioId = ejInfo.propietario_id
       }
 
       if (!propietarioId || propietarioId === currentUserId) {
-        throw new Error('No puedes solicitar este ejemplar.')
+        throw new Error(m.errorNoSolicitarPropio)
       }
 
       const propietarioIdSeguro: string = propietarioId
@@ -496,7 +521,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
 
       if (insertError) throw insertError
 
-     const { data: miPerfil } = await supabase
+      const { data: miPerfil } = await supabase
         .from('perfiles')
         .select('nombre, nombre_usuario')
         .eq('id', currentUserId)
@@ -505,34 +530,34 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
       const nombreLimpio =
         miPerfil?.nombre?.trim() ||
         miPerfil?.nombre_usuario?.trim() ||
-        'Un lector de Exlibris'
+        m.lectorExlibrisUnico
 
       const nombreClub = libro.clubNombre || null
 
       const origenTexto = nombreClub
-        ? ` dentro del club «${nombreClub}»`
-        : ' mediante el préstamo vecinal'
+        ? `${m.origenEnClubPre}${nombreClub}${m.origenEnClubPost}`
+        : m.origenBarrio
 
       const tituloAviso = nombreClub
-        ? `Nueva petición en ${nombreClub}`
-        : 'Nueva petición de préstamo'
+        ? `${m.tituloAvisoClubPre}${nombreClub}`
+        : m.tituloAvisoBarrio
 
       const cuerpoEmail = [
-        `${nombreLimpio} quiere leer «${tituloActual}»${origenTexto}.`,
-        'Abre la pestaña Préstamos en Exlibris para aceptar, rechazar o escribirle y coordinar la entrega.',
+        `${nombreLimpio}${m.cuerpoPeticionMedio}${tituloActual}${m.cuerpoPeticionPost}${origenTexto}.`,
+        m.cuerpoEmailLinea2,
       ].join('\n\n')
 
       await Promise.allSettled([
         enviarNotificacionPush({
           destinatarioId: propietarioIdSeguro,
           titulo: tituloAviso,
-          cuerpo: `${nombreLimpio} quiere leer «${tituloActual}»${origenTexto}`,
+          cuerpo: `${nombreLimpio}${m.cuerpoPeticionMedio}${tituloActual}${m.cuerpoPeticionPost}${origenTexto}`,
           url: '/',
         }),
         enviarNotificacionEmail({
           tipo: 'usuario',
           destinatarioId: propietarioIdSeguro,
-          asunto: `Exlibris · ${nombreLimpio} quiere leer «${tituloActual}»`,
+          asunto: `Exlibris${m.emailAsuntoMedio}${nombreLimpio}${m.emailAsuntoQuiereLeer}${tituloActual}${m.emailAsuntoPost}`,
           titulo: tituloAviso,
           cuerpo: cuerpoEmail,
           url: 'https://exlibris-app.vercel.app',
@@ -542,8 +567,8 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
       setEstadoPrestamoExistente('solicitado')
       onActualizadoRef.current()
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Error al solicitar el préstamo'
-      alert(`No se pudo enviar la solicitud: ${msg}`)
+      const msg = err instanceof Error ? err.message : m.errorSolicitarPrestamo
+      alert(`${m.errorEnviarSolicitud}: ${msg}`)
     } finally {
       setSolicitandoPrestamo(false)
     }
@@ -552,14 +577,14 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
   const guardarTituloAutor = async (e: React.FormEvent) => {
     e.preventDefault()
     if (guardandoMeta) return
-    const t = tituloActual.trim()
-    const a = autorActual.trim()
-    if (!t || !a) return
+    const tituloLimpio = tituloActual.trim()
+    const autorLimpio = autorActual.trim()
+    if (!tituloLimpio || !autorLimpio) return
 
     setGuardandoMeta(true)
     const { error } = await supabase
       .from('libros_catalogo')
-      .update({ titulo: t, autor: a })
+      .update({ titulo: tituloLimpio, autor: autorLimpio })
       .eq('isbn', libro.isbn)
 
     setGuardandoMeta(false)
@@ -567,7 +592,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
       setEditandoMeta(false)
       onActualizadoRef.current()
     } else {
-      alert(`No se pudo actualizar la ficha: ${error.message}`)
+      alert(`${m.errorActualizarFicha}: ${error.message}`)
     }
   }
 
@@ -588,7 +613,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
       setEditandoSinopsis(false)
       onActualizadoRef.current()
     } else {
-      alert(`No se pudo guardar la sinopsis: ${error.message}`)
+      alert(`${m.errorGuardarSinopsis}: ${error.message}`)
     }
   }
 
@@ -626,8 +651,8 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
       setPortadaRota(false)
       onActualizadoRef.current()
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Error desconocido'
-      alert(`No se pudo guardar la portada: ${msg}`)
+      const msg = err instanceof Error ? err.message : m.errorDesconocido
+      alert(`${m.errorSubirPortada}: ${msg}`)
     } finally {
       setSubiendoPortada(false)
     }
@@ -685,9 +710,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
   const toggleVisibilidadLocal = async () => {
     if (guardandoVisibilidad) return
     if (!visibleLocal && !codigoPostalUsuario) {
-      alert(
-        'Para compartir libros en tu barrio primero debes guardar tu código postal en tu perfil (arriba a la derecha).'
-      )
+      alert(m.avisoCpRequerido)
       return
     }
 
@@ -702,7 +725,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
       setVisibleLocal(nuevoValor)
       onActualizadoRef.current()
     } else {
-      alert(`No se pudo cambiar la visibilidad local: ${error.message}`)
+      alert(`${m.errorVisibilidadLocal}: ${error.message}`)
     }
     setGuardandoVisibilidad(false)
   }
@@ -725,7 +748,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
 
     setGuardandoResena(false)
     if (error) {
-      alert(`No se pudo guardar la reseña: ${error.message}`)
+      alert(`${m.errorGuardarResena}: ${error.message}`)
     } else {
       await cargarResenasGlobales(libro.isbn, currentUserId, libro.clubId)
       onActualizadoRef.current()
@@ -733,7 +756,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
   }
 
   const eliminarLibro = async () => {
-    if (!confirm('¿Seguro que quieres quitar este libro de tu estantería?')) return
+    if (!confirm(m.confirmarEliminarLibro)) return
     const { error } = await supabase.from('ejemplares').delete().eq('id', libro.ejemplarId)
     if (!error) {
       onActualizadoRef.current()
@@ -751,6 +774,10 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
 
   const puedeEditarPortada = libro.esPropio || !portadaActual || portadaRota
 
+  const detalleCpTexto = codigoPostalUsuario
+    ? `${m.cpParentesisPre}${codigoPostalUsuario}${m.cpParentesisPost}`
+    : m.zonaDesconocida
+
   return (
     <div
       className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
@@ -762,7 +789,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
       >
         <div className="sticky top-0 bg-white/95 backdrop-blur-xs border-b border-stone-100 px-5 py-3.5 flex items-center justify-between z-10">
           <span className="text-xs font-semibold text-stone-400 uppercase tracking-wider">
-            Ficha del ejemplar
+            {m.fichaDelEjemplar}
           </span>
           <button
             type="button"
@@ -785,7 +812,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
 
               {puedeEditarPortada && (
                 <label
-                  title="Hacer foto o subir portada del libro"
+                  title={m.portadaTitle}
                   className="absolute inset-x-1.5 bottom-1.5 py-1.5 px-2 bg-stone-900/85 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-semibold flex items-center justify-center gap-1 shadow-sm cursor-pointer transition"
                 >
                   {subiendoPortada ? (
@@ -793,7 +820,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
                   ) : (
                     <Camera className="w-3.5 h-3.5" />
                   )}
-                  <span>{subiendoPortada ? 'Subiendo...' : 'Foto'}</span>
+                  <span>{subiendoPortada ? m.subiendoPortada : m.botonFoto}</span>
                   <input
                     type="file"
                     accept="image/*"
@@ -818,7 +845,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
                     required
                     value={tituloActual}
                     onChange={(e) => setTituloActual(e.target.value)}
-                    placeholder="Título del libro"
+                    placeholder={m.placeholderTitulo}
                     className="w-full px-2.5 py-1.5 bg-stone-50 border border-stone-300 rounded-lg text-xs font-bold text-stone-900 focus:outline-none focus:border-emerald-600"
                   />
                   <input
@@ -826,7 +853,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
                     required
                     value={autorActual}
                     onChange={(e) => setAutorActual(e.target.value)}
-                    placeholder="Autor o autores"
+                    placeholder={m.placeholderAutor}
                     className="w-full px-2.5 py-1.5 bg-stone-50 border border-stone-300 rounded-lg text-xs text-stone-700 focus:outline-none focus:border-emerald-600"
                   />
                   <div className="flex gap-1.5">
@@ -835,7 +862,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
                       disabled={guardandoMeta}
                       className="px-2.5 py-1 bg-emerald-700 text-white rounded-lg text-[11px] font-semibold cursor-pointer"
                     >
-                      {guardandoMeta ? 'Guardando...' : 'Guardar'}
+                      {guardandoMeta ? m.guardando : m.guardar}
                     </button>
                     <button
                       type="button"
@@ -846,7 +873,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
                       }}
                       className="px-2.5 py-1 bg-stone-100 text-stone-600 rounded-lg text-[11px] font-medium cursor-pointer"
                     >
-                      Cancelar
+                      {m.cancelar}
                     </button>
                   </div>
                 </form>
@@ -862,7 +889,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
                     <button
                       type="button"
                       onClick={() => setEditandoMeta(true)}
-                      title="Editar título y autor"
+                      title={m.editarMetaTitle}
                       className="p-1.5 text-stone-500 hover:text-emerald-700 bg-stone-100 hover:bg-emerald-50 rounded-lg shrink-0 cursor-pointer transition"
                     >
                       <Pencil className="w-3.5 h-3.5" />
@@ -878,12 +905,12 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
                     <select
                       value={genero}
                       onChange={(e) => cambiarGeneroManual(e.target.value)}
-                      aria-label="Cambiar género del libro"
+                      aria-label={m.cambiarGeneroAria}
                       className="text-[11px] font-medium text-stone-700 bg-transparent focus:outline-none cursor-pointer"
                     >
                       {GENEROS_ESTANDAR.map((g) => (
                         <option key={g} value={g}>
-                          {g}
+                          {traducirGenero(g)}
                         </option>
                       ))}
                     </select>
@@ -891,11 +918,13 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
                 ) : (
                   <span className="inline-flex items-center gap-1 text-[11px] bg-stone-100 text-stone-700 px-2.5 py-0.5 rounded-full font-medium">
                     <Tag className="w-3 h-3 text-stone-500" />
-                    {genero}
+                    {traducirGenero(genero)}
                   </span>
                 )}
 
-                <span className="text-[11px] text-stone-400">ISBN: {libro.isbn}</span>
+                <span className="text-[11px] text-stone-400">
+                  {m.isbnPrefijo} {libro.isbn}
+                </span>
               </div>
 
               {mediaEstrellas && (
@@ -903,7 +932,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
                   <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
                   <span>{mediaEstrellas} / 5</span>
                   <span className="text-amber-700/80 font-normal">
-                    ({resenas.length} {resenas.length === 1 ? 'valoración' : 'valoraciones'})
+                    ({resenas.length} {resenas.length === 1 ? m.valoracionSingular : m.valoracionPlural})
                   </span>
                 </div>
               )}
@@ -921,16 +950,16 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
             <div className="bg-emerald-50/70 border border-emerald-200/80 rounded-2xl p-3.5 space-y-3">
               <div className="text-xs">
                 <p className="font-semibold text-stone-800">
-                  Ejemplar de <span className="text-emerald-800">{libro.propietarioNombre}</span>
+                  {m.ejemplarDe} <span className="text-emerald-800">{libro.propietarioNombre}</span>
                 </p>
                 <p className="text-[11px] text-stone-500 mt-0.5">
                   {estadoPrestamoExistente === 'solicitado'
-                    ? 'Ya has enviado una solicitud. Revisa la pestaña Préstamos.'
+                    ? m.msgSolicitudEnviada
                     : estadoPrestamoExistente
-                    ? 'Actualmente tienes este préstamo activo.'
+                    ? m.msgPrestamoActivo
                     : estado === 'disponible'
-                    ? 'Disponible para préstamo gratuito o para guardar en tu lista ¡Me lo apunto!.'
-                    : 'Ahora mismo está prestado, pero puedes guardarlo en ¡Me lo apunto! para pedirlo después.'}
+                    ? m.msgDisponible
+                    : m.msgNoDisponibleAhora}
                 </p>
               </div>
 
@@ -940,12 +969,12 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
                     {estadoPrestamoExistente === 'solicitado' ? (
                       <>
                         <Clock className="w-4 h-4" />
-                        <span>Solicitud enviada</span>
+                        <span>{m.badgeSolicitudEnviada}</span>
                       </>
                     ) : (
                       <>
                         <BookCheck className="w-4 h-4" />
-                        <span>Préstamo activo</span>
+                        <span>{m.badgePrestamoActivo}</span>
                       </>
                     )}
                   </span>
@@ -961,11 +990,11 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
                     ) : (
                       <HandHelping className="w-4 h-4" />
                     )}
-                    <span>{solicitandoPrestamo ? 'Enviando...' : 'Solicitar préstamo'}</span>
+                    <span>{solicitandoPrestamo ? m.enviando : m.solicitarPrestamo}</span>
                   </button>
                 ) : (
                   <span className="flex-1 inline-flex items-center justify-center px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-stone-200/80 text-stone-600">
-                    No disponible ahora
+                    {m.noDisponibleAhora}
                   </span>
                 )}
 
@@ -982,12 +1011,12 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
                   {enListaDeseos ? (
                     <>
                       <BookmarkCheck className="w-4 h-4 text-amber-700" />
-                      <span>En ¡Me lo apunto!</span>
+                      <span>{m.enMeLoApunto}</span>
                     </>
                   ) : (
                     <>
                       <Bookmark className="w-4 h-4 text-amber-600" />
-                      <span>¡Me lo apunto!</span>
+                      <span>{m.meLoApunto}</span>
                     </>
                   )}
                 </button>
@@ -999,7 +1028,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-bold text-stone-700 uppercase tracking-wider flex items-center gap-1.5">
                 <BookOpen className="w-3.5 h-3.5 text-emerald-700" />
-                <span>Sinopsis</span>
+                <span>{m.sinopsisTitulo}</span>
               </h3>
               {libro.esPropio && !editandoSinopsis && (
                 <button
@@ -1008,7 +1037,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
                   className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 cursor-pointer"
                 >
                   <Pencil className="w-3 h-3" />
-                  <span>{sinopsis ? 'Editar' : 'Añadir'}</span>
+                  <span>{sinopsis ? m.editar : m.anadir}</span>
                 </button>
               )}
             </div>
@@ -1020,7 +1049,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
                   maxLength={2500}
                   value={sinopsis}
                   onChange={(e) => setSinopsis(e.target.value)}
-                  placeholder="Escribe o pega aquí la sinopsis de la contraportada..."
+                  placeholder={m.placeholderSinopsis}
                   className="w-full px-3 py-2 bg-white border border-stone-300 rounded-xl text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-emerald-600"
                 />
                 <div className="flex justify-end gap-1.5">
@@ -1032,26 +1061,26 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
                     }}
                     className="px-3 py-1.5 bg-stone-200/70 text-stone-700 rounded-lg text-[11px] font-medium cursor-pointer"
                   >
-                    Cancelar
+                    {m.cancelar}
                   </button>
                   <button
                     type="submit"
                     disabled={guardandoSinopsis}
                     className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-[11px] font-semibold cursor-pointer disabled:opacity-50"
                   >
-                    {guardandoSinopsis ? 'Guardando...' : 'Guardar sinopsis'}
+                    {guardandoSinopsis ? m.guardando : m.guardarSinopsis}
                   </button>
                 </div>
               </form>
             ) : cargandoExtra ? (
-              <p className="text-xs text-stone-400 italic">Buscando datos del libro...</p>
+              <p className="text-xs text-stone-400 italic">{m.buscandoDatos}</p>
             ) : sinopsis ? (
               <p className="text-xs text-stone-600 leading-relaxed whitespace-pre-line">
                 {sinopsis}
               </p>
             ) : (
               <p className="text-xs text-stone-400 italic">
-                No hay sinopsis disponible para esta edición.
+                {m.sinSinopsis}
               </p>
             )}
           </div>
@@ -1062,7 +1091,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-bold text-stone-800 uppercase tracking-wider flex items-center gap-1.5">
                 <MessageSquare className="w-3.5 h-3.5 text-emerald-700" />
-                <span>Valoraciones de lectores</span>
+                <span>{m.valoracionesTitulo}</span>
               </h3>
               {mediaEstrellas && (
                 <span className="text-xs font-bold text-stone-700">★ {mediaEstrellas}</span>
@@ -1075,7 +1104,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
                 className="bg-stone-50 border border-stone-200 rounded-2xl p-3.5 space-y-2.5"
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-stone-700">Tu valoración:</span>
+                  <span className="text-xs font-semibold text-stone-700">{m.tuValoracionLabel}</span>
                   <div className="flex items-center gap-1">
                     {[1, 2, 3, 4, 5].map((estrella) => (
                       <button
@@ -1083,7 +1112,9 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
                         type="button"
                         onClick={() => setMiPuntuacion(estrella)}
                         className="p-0.5 cursor-pointer transition-transform hover:scale-110"
-                        title={`${estrella} ${estrella === 1 ? 'estrella' : 'estrellas'}`}
+                        title={`${estrella} ${
+                          estrella === 1 ? m.estrellaSingular : m.estrellaPlural
+                        }`}
                       >
                         <Star
                           className={`w-5 h-5 ${
@@ -1102,7 +1133,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
                   maxLength={500}
                   value={miComentario}
                   onChange={(e) => setMiComentario(e.target.value)}
-                  placeholder="Comparte tu opinión (aparecerá con tu alias en tus clubes y de forma anónima fuera de ellos)..."
+                  placeholder={m.placeholderComentario}
                   className="w-full px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-emerald-600 resize-none"
                 />
 
@@ -1113,17 +1144,17 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
                     className="px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
                     <Send className="w-3 h-3" />
-                    <span>{guardandoResena ? 'Guardando...' : 'Publicar valoración'}</span>
+                    <span>{guardandoResena ? m.guardando : m.publicarValoracion}</span>
                   </button>
                 </div>
               </form>
             )}
 
             {cargandoResenas ? (
-              <p className="text-xs text-stone-400 text-center py-2">Cargando valoraciones...</p>
+              <p className="text-xs text-stone-400 text-center py-2">{m.cargandoValoraciones}</p>
             ) : resenas.length === 0 ? (
               <p className="text-xs text-stone-400 text-center py-2">
-                Nadie ha valorado todavía este título en Exlibris. ¡Sé el primero!
+                {m.sinValoraciones}
               </p>
             ) : (
               <div className="space-y-3">
@@ -1131,7 +1162,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
                   <div className="space-y-2">
                     {libro.clubNombre && resenasComunidad.length > 0 && (
                       <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
-                        En {libro.clubNombre}
+                        {m.enClubPrefijo}{libro.clubNombre}
                       </p>
                     )}
                     {resenasDelClub.map((r) => (
@@ -1142,7 +1173,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
                         <div className="flex items-center justify-between">
                           <span className="text-xs font-bold text-stone-800">
                             {r.usuario_id === currentUserId
-                              ? `${r.usuario_nombre} (Tú)`
+                              ? `${r.usuario_nombre}${m.tuSufijo}`
                               : r.usuario_nombre}
                           </span>
                           <div className="flex items-center gap-0.5">
@@ -1169,7 +1200,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
                 {resenasComunidad.length > 0 && (
                   <div className="space-y-2">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
-                      Otros lectores de Exlibris (anónimo)
+                      {m.otrosLectoresAnonimo}
                     </p>
                     {resenasComunidad.map((r) => (
                       <div
@@ -1178,7 +1209,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
                       >
                         <div className="flex items-center justify-between">
                           <span className="text-xs font-semibold text-stone-600">
-                            Lector de Exlibris
+                            {m.lectorExlibrisDefault}
                           </span>
                           <div className="flex items-center gap-0.5">
                             {[1, 2, 3, 4, 5].map((n) => (
@@ -1208,13 +1239,13 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
             <div className="space-y-4 border-t border-stone-100 pt-4">
               <div>
                 <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-2">
-                  Estado de disponibilidad
+                  {m.estadoDisponibilidadLabel}
                 </label>
                 <div className="grid grid-cols-3 gap-2">
                   {[
-                    { id: 'disponible', label: 'Disponible' },
-                    { id: 'no_disponible', label: 'No disponible' },
-                    { id: 'prestado', label: 'Prestado' },
+                    { id: 'disponible', label: m.estadoDisponible },
+                    { id: 'no_disponible', label: m.estadoNoDisponible },
+                    { id: 'prestado', label: m.estadoPrestado },
                   ].map((op) => (
                     <button
                       key={op.id}
@@ -1235,7 +1266,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
               <div>
                 <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-2 flex items-center gap-1.5">
                   <MapPin className="w-3.5 h-3.5 text-sky-600" />
-                  Préstamo vecinal (Barrio)
+                  {m.prestamoVecinalLabel}
                 </label>
                 <button
                   type="button"
@@ -1250,13 +1281,11 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
                   <div>
                     <p className="text-xs font-semibold">
                       {visibleLocal
-                        ? `Compartido en tu zona${codigoPostalUsuario ? ` (CP ${codigoPostalUsuario})` : ''}`
-                        : `¿Quieres compartir en tu zona${codigoPostalUsuario ? ` (CP ${codigoPostalUsuario})` : ''}?`}
+                        ? `${m.compartidoZonaPre}${codigoPostalUsuario ? detalleCpTexto : ''}`
+                        : `${m.compartirZonaPre}${codigoPostalUsuario ? detalleCpTexto : m.zonaDesconocida}?`}
                     </p>
                     <p className="text-[11px] text-stone-500 mt-0.5">
-                      {visibleLocal
-                        ? 'Visible de forma anónima. Tu nombre y correo siguen ocultos hasta que aceptes un préstamo.'
-                        : 'Actívalo para que tus vecinos puedan verlo. Tu nombre y correo siguen ocultos hasta que aceptes.'}
+                      {visibleLocal ? m.descVisibleLocal : m.descOcultoLocal}
                     </p>
                   </div>
                   <span
@@ -1272,11 +1301,11 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
               <div>
                 <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-2 flex items-center gap-1.5">
                   <Users className="w-3.5 h-3.5 text-emerald-700" />
-                  Visible en mis clubes
+                  {m.visibleClubesLabel}
                 </label>
                 {misClubes.length === 0 ? (
                   <p className="text-xs text-stone-400">
-                    Aún no te has unido a ningún club. Crea uno o únete en la pestaña Clubes.
+                    {m.sinClubesMsg}
                   </p>
                 ) : (
                   <div className="space-y-2">
@@ -1316,7 +1345,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
                   className="w-full py-2.5 text-xs font-medium text-red-600 hover:bg-red-50 rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                  Eliminar ejemplar de mi estantería
+                  {m.eliminarEjemplar}
                 </button>
               </div>
             </div>

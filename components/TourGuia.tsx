@@ -162,7 +162,7 @@ export default function TourGuia({
         el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
       }
       medirElemento()
-    }, 120)
+    }, 150)
 
     return () => window.clearTimeout(timer)
   }, [visible, indice, pasoActual, onCambiarTab, medirElemento])
@@ -192,10 +192,12 @@ export default function TourGuia({
       window.localStorage.setItem(claveLocalTour(userId), 'done')
     }
 
-    await supabase
-      .from('perfiles')
-      .update({ onboarding_completado: true })
-      .eq('id', userId)
+    if (userId) {
+      await supabase
+        .from('perfiles')
+        .update({ onboarding_completado: true })
+        .eq('id', userId)
+    }
 
     setGuardando(false)
     onCerrarManual?.()
@@ -289,7 +291,8 @@ export default function TourGuia({
           <button
             type="button"
             onClick={finalizarTour}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-stone-400 hover:text-stone-700 cursor-pointer"
+            disabled={guardando}
+            className="inline-flex items-center gap-1 text-[11px] font-medium text-stone-400 hover:text-stone-700 cursor-pointer disabled:opacity-50"
           >
             <span>{t.tour.saltar}</span>
             <X className="w-3.5 h-3.5" />
@@ -329,7 +332,8 @@ export default function TourGuia({
             <button
               type="button"
               onClick={finalizarTour}
-              className="px-4 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs cursor-pointer"
+              disabled={guardando}
+              className="px-4 py-1.5 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs cursor-pointer"
             >
               <Check className="w-3.5 h-3.5" />
               <span>{t.tour.empezar}</span>

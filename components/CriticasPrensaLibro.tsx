@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { createClient } from '@/utils/supabase/client'
+import { useIdioma } from '@/context/IdiomaContext'
 import { ExternalLink, Newspaper, Quote } from 'lucide-react'
 
 interface CriticaPrensa {
@@ -17,6 +18,7 @@ interface CriticasPrensaLibroProps {
 }
 
 export default function CriticasPrensaLibro({ isbn }: CriticasPrensaLibroProps) {
+  const { t } = useIdioma()
   const supabase = createClient()
   const [criticas, setCriticas] = useState<CriticaPrensa[]>([])
   const [cargando, setCargando] = useState(true)
@@ -59,7 +61,7 @@ export default function CriticasPrensaLibro({ isbn }: CriticasPrensaLibroProps) 
     <section className="space-y-2.5 pt-2 border-t border-stone-100">
       <div className="flex items-center gap-1.5 text-xs font-bold text-stone-800">
         <Newspaper className="w-3.5 h-3.5 text-emerald-700" />
-        <span>La crítica dice</span>
+        <span>{t.criticasPrensa.titulo}</span>
       </div>
 
       <div className="space-y-2">
@@ -92,7 +94,7 @@ export default function CriticasPrensaLibro({ isbn }: CriticasPrensaLibroProps) 
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:text-emerald-800 hover:underline shrink-0"
               >
-                <span>Leer reseña</span>
+                <span>{t.criticasPrensa.leerResena}</span>
                 <ExternalLink className="w-3 h-3" />
               </a>
             </div>

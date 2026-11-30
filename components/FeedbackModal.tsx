@@ -3,8 +3,9 @@
 import { useState } from 'react'
 import { createClient } from '@/utils/supabase/client'
 import { enviarNotificacionPush } from '@/utils/notificaciones'
-import { Bug, CheckCircle2, Lightbulb, MessageSquarePlus, Send, Sparkles, X } from 'lucide-react'
 import { enviarNotificacionEmail } from '@/utils/notificacionesEmail'
+import { useIdioma } from '@/context/IdiomaContext'
+import { Bug, CheckCircle2, Lightbulb, MessageSquarePlus, Send, Sparkles, X } from 'lucide-react'
 
 interface FeedbackModalProps {
   abierto: boolean
@@ -23,7 +24,10 @@ export default function FeedbackModal({
   nombreUsuario,
   pantallaActual = 'General',
 }: FeedbackModalProps) {
+  const { t } = useIdioma()
+  const f = t.feedbackModal
   const supabase = createClient()
+
   const [tipo, setTipo] = useState<'fallo' | 'mejora' | 'idea' | 'otro'>('fallo')
   const [mensaje, setMensaje] = useState('')
   const [enviando, setEnviando] = useState(false)
@@ -38,6 +42,7 @@ export default function FeedbackModal({
 
     const textoLimpio = mensaje.trim()
     const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : ''
+    const etiquetaTipo = tipo.toUpperCase()
 
     const { error } = await supabase.from('feedback_usuarios').insert({
       usuario_id: userId,
@@ -50,15 +55,15 @@ export default function FeedbackModal({
     setEnviando(false)
 
     if (error) {
-      const errMsg = (error as unknown as { message?: string }).message ?? 'Error desconocido'
-      alert(`No se pudo enviar el mensaje: ${errMsg}`)
+      const errMsg = (error as unknown as { message?: string }).message ?? f.errorDesconocido
+      alert(`${f.errorEnviarMensaje}: ${errMsg}`)
       return
     }
 
     if (ADMIN_USER_ID) {
       enviarNotificacionPush({
         destinatarioId: ADMIN_USER_ID,
-        titulo: `Feedback (${tipo.toUpperCase()}) de ${nombreUsuario}`,
+        titulo: `${f.pushTituloPre}${etiquetaTipo}${f.pushTituloMedio}${nombreUsuario}`,
         cuerpo: textoLimpio.slice(0, 120),
         url: '/',
       })
@@ -66,27 +71,10 @@ export default function FeedbackModal({
 
     enviarNotificacionEmail({
       tipo: 'feedback_admin',
-      asunto: `[Exlibris · ${tipo.toUpperCase()}] Comentario de ${nombreUsuario}`,
-      titulo: `Nuevo feedback (${tipo.toUpperCase()})`,
-      cuerpo: `De: ${nombreUsuario}\nPantalla: ${pantallaActual}\n\n${textoLimpio}\n\nDispositivo: ${userAgent}`,
+      asunto: `${f.emailAsuntoPre}${etiquetaTipo}${f.emailAsuntoMedio}${nombreUsuario}`,
+      titulo: `${f.emailTituloPre}${etiquetaTipo}${f.emailTituloPost}`,
+      cuerpo: `${f.emailDePrefijo}${nombreUsuario}\n${f.emailPantallaPrefijo}${pantallaActual}\n\n${textoLimpio}\n\n${f.emailDispositivoPrefijo}${userAgent}`,
     })
-
-    setEnviando(false)
-
-    if (error) {
-      const errMsg = (error as unknown as { message?: string }).message ?? 'Error desconocido'
-      alert(`No se pudo enviar el mensaje: ${errMsg}`)
-      return
-    }
-
-    if (ADMIN_USER_ID) {
-      enviarNotificacionPush({
-        destinatarioId: ADMIN_USER_ID,
-        titulo: `Feedback (${tipo.toUpperCase()}) de ${nombreUsuario}`,
-        cuerpo: textoLimpio.slice(0, 120),
-        url: '/',
-      })
-    }
 
     setEnviado(true)
     setMensaje('')
@@ -109,7 +97,7 @@ export default function FeedbackModal({
           <div className="flex items-center gap-2">
             <MessageSquarePlus className="w-4 h-4 text-emerald-700" />
             <h2 className="text-sm font-bold text-stone-900">
-              Enviar feedback a Nico
+              {f.tituloModal}
             </h2>
           </div>
           <button
@@ -124,18 +112,18 @@ export default function FeedbackModal({
         {enviado ? (
           <div className="py-8 text-center space-y-2">
             <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto" />
-            <p className="text-sm font-bold text-stone-900">¡Recibido! Muchas gracias</p>
+            <p className="text-sm font-bold text-stone-900">{f.recibidoTitulo}</p>
             <p className="text-xs text-stone-500">
-              Me llega directo al móvil para revisarlo.
+              {f.recibidoDesc}
             </p>
           </div>
         ) : (
           <form onSubmit={handleEnviar} className="space-y-3.5">
             <div className="grid grid-cols-3 gap-2">
               {[
-                { id: 'fallo', label: 'Algo falla', icon: Bug },
-                { id: 'mejora', label: 'Mejora', icon: Sparkles },
-                { id: 'idea', label: 'Idea', icon: Lightbulb },
+                { id: 'fallo', label: f.tipoFallo, icon: Bug },
+                { id: 'mejora', label: f.tipoMejora, icon: Sparkles },
+                { id: 'idea', label: f.tipoIdea, icon: Lightbulb },
               ].map((op) => {
                 const Icono = op.icon
                 const activo = tipo === op.id
@@ -164,14 +152,14 @@ export default function FeedbackModal({
                 onChange={(e) => setMensaje(e.target.value)}
                 placeholder={
                   tipo === 'fallo'
-                    ? 'Cuéntame qué estabas haciendo y qué ha pasado...'
-                    : '¿Qué cambiarías o añadirías para que sea más cómoda?'
+                    ? f.placeholderFallo
+                    : f.placeholderMejora
                 }
                 className="w-full p-3 border border-stone-300 rounded-xl text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-emerald-600 resize-none"
                 required
               />
               <p className="text-[10px] text-stone-400 mt-1">
-                Se adjunta automáticamente la pestaña actual ({pantallaActual}) y tu modelo de dispositivo para reproducir fallos.
+                {f.adjuntoInfoPre}{pantallaActual}{f.adjuntoInfoPost}
               </p>
             </div>
 
@@ -181,7 +169,7 @@ export default function FeedbackModal({
               className="w-full py-2.5 px-4 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 shadow-2xs transition cursor-pointer"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>{enviando ? 'Enviando...' : 'Enviar comentario'}</span>
+              <span>{enviando ? f.enviando : f.enviarComentario}</span>
             </button>
           </form>
         )}

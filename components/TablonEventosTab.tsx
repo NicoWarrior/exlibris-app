@@ -1,7 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createClient } from '@/utils/supabase/client'
+import { useIdioma } from '@/context/IdiomaContext'
 import {
   BookOpen,
   Calendar,
@@ -37,21 +38,56 @@ interface TablonEventosTabProps {
   onClose?: () => void
 }
 
-const CATEGORIAS: Record<
-  EventoLiterario['categoria'],
-  { label: string; bg: string; text: string }
-> = {
-  coloquio: { label: 'Coloquio / Charla', bg: 'bg-emerald-100', text: 'text-emerald-800' },
-  presentacion: { label: 'Presentación', bg: 'bg-sky-100', text: 'text-sky-800' },
-  mercadillo: { label: 'Mercadillo / Trueque', bg: 'bg-amber-100', text: 'text-amber-800' },
-  club_abierto: { label: 'Lectura conjunta', bg: 'bg-purple-100', text: 'text-purple-800' },
+function normalizarEnlaceSeguro(raw: string): string | null {
+  const limpio = raw.trim()
+  if (!limpio) return null
+  const conProtocolo = /^https?:\/\//i.test(limpio) ? limpio : `https://${limpio}`
+  try {
+    const parsed = new URL(conProtocolo)
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.toString()
+    }
+    return null
+  } catch {
+    return null
+  }
 }
 
 export default function TablonEventosTab({
   codigoPostalUsuario,
   onClose,
 }: TablonEventosTabProps) {
+  const { t, idioma } = useIdioma()
+  const evT = t.tablonEventosTab
   const supabase = createClient()
+
+  const categorias = useMemo<
+    Record<EventoLiterario['categoria'], { label: string; bg: string; text: string }>
+  >(
+    () => ({
+      coloquio: {
+        label: evT.catColoquio,
+        bg: 'bg-emerald-100',
+        text: 'text-emerald-800',
+      },
+      presentacion: {
+        label: evT.catPresentacion,
+        bg: 'bg-sky-100',
+        text: 'text-sky-800',
+      },
+      mercadillo: {
+        label: evT.catMercadillo,
+        bg: 'bg-amber-100',
+        text: 'text-amber-800',
+      },
+      club_abierto: {
+        label: evT.catClubAbierto,
+        bg: 'bg-purple-100',
+        text: 'text-purple-800',
+      },
+    }),
+    [evT.catColoquio, evT.catPresentacion, evT.catMercadillo, evT.catClubAbierto]
+  )
 
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
   const [eventos, setEventos] = useState<EventoLiterario[]>([])
@@ -136,20 +172,22 @@ export default function TablonEventosTab({
       if (ev.es_oficial) {
         return {
           ...ev,
-          autor_nombre: 'Admin',
+          autor_nombre: evT.autorAdmin,
         }
       }
       const perfil = perfiles.find((p) => p.id === ev.creado_por)
       return {
         ...ev,
         autor_nombre:
-          perfil?.nombre || perfil?.nombre_usuario || `Vecino #${ev.creado_por.slice(0, 4)}`,
+          perfil?.nombre ||
+          perfil?.nombre_usuario ||
+          `${evT.vecinoPrefijo}${ev.creado_por.slice(0, 4)}`,
       }
     })
 
     setEventos(enriquecidos)
     setCargando(false)
-  }, [supabase, cpFiltro, verTodosCp, categoriaFiltro])
+  }, [supabase, cpFiltro, verTodosCp, categoriaFiltro, evT.autorAdmin, evT.vecinoPrefijo])
 
   useEffect(() => {
     cargarEventos()
@@ -162,11 +200,7 @@ export default function TablonEventosTab({
 
     try {
       const fechaIso = new Date(fechaEvento).toISOString()
-      const enlaceLimpio = enlaceInfo.trim()
-      const enlaceValido =
-        enlaceLimpio && !/^https?:\/\//i.test(enlaceLimpio)
-          ? `https://${enlaceLimpio}`
-          : enlaceLimpio
+      const enlaceValido = normalizarEnlaceSeguro(enlaceInfo)
 
       const { error } = await supabase.from('eventos_literarios').insert({
         titulo: titulo.trim(),
@@ -175,7 +209,7 @@ export default function TablonEventosTab({
         lugar: lugar.trim(),
         codigo_postal: cpNuevo.trim(),
         fecha_evento: fechaIso,
-        enlace_info: enlaceValido || null,
+        enlace_info: enlaceValido,
         creado_por: currentUserId,
         es_oficial: false,
       })
@@ -192,15 +226,15 @@ export default function TablonEventosTab({
       setVerTodosCp(false)
       await cargarEventos()
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Error al publicar el anuncio'
-      alert(`No se pudo publicar el evento: ${msg}`)
+      const msg = err instanceof Error ? err.message : evT.errorPublicarDefecto
+      alert(`${evT.errorNoPublicar}: ${msg}`)
     } finally {
       setGuardando(false)
     }
   }
 
   const eliminarEvento = async (id: string) => {
-    if (!confirm('¿Eliminar este anuncio del tablón?')) return
+    if (!confirm(evT.confirmarEliminar)) return
     const { error } = await supabase.from('eventos_literarios').delete().eq('id', id)
     if (!error) {
       setEventos((prev) => prev.filter((e) => e.id !== id))
@@ -209,7 +243,8 @@ export default function TablonEventosTab({
 
   const formatearFecha = (iso: string) => {
     const fecha = new Date(iso)
-    return fecha.toLocaleDateString('es-ES', {
+    const locale = idioma === 'eu' ? 'eu-ES' : 'es-ES'
+    return fecha.toLocaleDateString(locale, {
       weekday: 'short',
       day: 'numeric',
       month: 'short',
@@ -224,10 +259,10 @@ export default function TablonEventosTab({
         <div>
           <h3 className="text-sm font-bold text-stone-900 flex items-center gap-1.5">
             <Megaphone className="w-4 h-4 text-amber-600" />
-            <span>Tablón literario del barrio</span>
+            <span>{evT.titulo}</span>
           </h3>
           <p className="text-[11px] text-stone-500 mt-0.5">
-            Coloquios, presentaciones, mercadillos y lecturas abiertas cerca de ti.
+            {evT.subtitulo}
           </p>
         </div>
 
@@ -238,7 +273,7 @@ export default function TablonEventosTab({
             className="inline-flex items-center gap-1 px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-semibold cursor-pointer transition"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Publicar</span>
+            <span>{evT.publicarBoton}</span>
           </button>
 
           {onClose && (
@@ -258,7 +293,7 @@ export default function TablonEventosTab({
           onSubmit={publicarEvento}
           className="bg-stone-50 border border-stone-200 rounded-2xl p-3.5 space-y-2.5"
         >
-          <p className="text-xs font-bold text-stone-800">Nuevo anuncio literario</p>
+          <p className="text-xs font-bold text-stone-800">{evT.tituloFormNuevo}</p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <input
@@ -267,7 +302,7 @@ export default function TablonEventosTab({
               maxLength={120}
               value={titulo}
               onChange={(e) => setTitulo(e.target.value)}
-              placeholder="Título del evento o convocatoria"
+              placeholder={evT.placeholderTitulo}
               className="px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs focus:outline-none focus:border-emerald-600"
             />
             <select
@@ -275,10 +310,10 @@ export default function TablonEventosTab({
               onChange={(e) => setCategoria(e.target.value as EventoLiterario['categoria'])}
               className="px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs focus:outline-none focus:border-emerald-600"
             >
-              <option value="coloquio">Coloquio / Charla</option>
-              <option value="presentacion">Presentación de libro</option>
-              <option value="mercadillo">Mercadillo / Trueque</option>
-              <option value="club_abierto">Lectura conjunta abierta</option>
+              <option value="coloquio">{evT.opcionColoquio}</option>
+              <option value="presentacion">{evT.opcionPresentacion}</option>
+              <option value="mercadillo">{evT.opcionMercadillo}</option>
+              <option value="club_abierto">{evT.opcionClubAbierto}</option>
             </select>
           </div>
 
@@ -288,7 +323,7 @@ export default function TablonEventosTab({
             maxLength={600}
             value={descripcion}
             onChange={(e) => setDescripcion(e.target.value)}
-            placeholder="Detalles del encuentro, temática, si hace falta inscripción..."
+            placeholder={evT.placeholderDescripcion}
             className="w-full px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs focus:outline-none focus:border-emerald-600 resize-none"
           />
 
@@ -298,7 +333,7 @@ export default function TablonEventosTab({
               required
               value={lugar}
               onChange={(e) => setLugar(e.target.value)}
-              placeholder="Lugar (ej. Librería Hontza)"
+              placeholder={evT.placeholderLugar}
               className="sm:col-span-2 px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs focus:outline-none focus:border-emerald-600"
             />
             <input
@@ -307,7 +342,7 @@ export default function TablonEventosTab({
               maxLength={5}
               value={cpNuevo}
               onChange={(e) => setCpNuevo(e.target.value.replace(/\D/g, ''))}
-              placeholder="CP (ej. 20004)"
+              placeholder={evT.placeholderCpNuevo}
               className="px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs focus:outline-none focus:border-emerald-600"
             />
           </div>
@@ -324,7 +359,7 @@ export default function TablonEventosTab({
               type="text"
               value={enlaceInfo}
               onChange={(e) => setEnlaceInfo(e.target.value)}
-              placeholder="Enlace con más info (opcional)"
+              placeholder={evT.placeholderEnlace}
               className="px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs focus:outline-none focus:border-emerald-600"
             />
           </div>
@@ -335,7 +370,7 @@ export default function TablonEventosTab({
               onClick={() => setMostrandoForm(false)}
               className="px-3 py-1.5 bg-stone-200/70 text-stone-700 rounded-xl text-xs font-medium cursor-pointer"
             >
-              Cancelar
+              {evT.cancelar}
             </button>
             <button
               type="submit"
@@ -343,7 +378,7 @@ export default function TablonEventosTab({
               className="px-4 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               {guardando && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              <span>{guardando ? 'Publicando...' : 'Publicar anuncio'}</span>
+              <span>{guardando ? evT.publicando : evT.publicarAnuncio}</span>
             </button>
           </div>
         </form>
@@ -364,7 +399,7 @@ export default function TablonEventosTab({
                 setVerTodosCp(true)
               }
             }}
-            placeholder="CP..."
+            placeholder={evT.cpFiltroPlaceholder}
             className="w-20 px-2.5 py-1.5 bg-stone-50 border border-stone-200 rounded-xl text-xs font-mono text-stone-800 focus:outline-none focus:border-emerald-600"
           />
 
@@ -378,7 +413,7 @@ export default function TablonEventosTab({
                   : 'text-stone-500 hover:text-stone-800'
               }`}
             >
-              Mi barrio
+              {evT.miBarrio}
             </button>
             <button
               type="button"
@@ -389,18 +424,18 @@ export default function TablonEventosTab({
                   : 'text-stone-500 hover:text-stone-800'
               }`}
             >
-              Toda la ciudad
+              {evT.todaLaCiudad}
             </button>
           </div>
         </div>
 
         <div className="flex gap-1 overflow-x-auto pb-0.5">
           {[
-            { id: 'todas', label: 'Todos' },
-            { id: 'coloquio', label: 'Coloquios' },
-            { id: 'presentacion', label: 'Presentaciones' },
-            { id: 'mercadillo', label: 'Mercadillos' },
-            { id: 'club_abierto', label: 'Lecturas' },
+            { id: 'todas', label: evT.filtroTodas },
+            { id: 'coloquio', label: evT.filtroColoquios },
+            { id: 'presentacion', label: evT.filtroPresentaciones },
+            { id: 'mercadillo', label: evT.filtroMercadillos },
+            { id: 'club_abierto', label: evT.filtroLecturas },
           ].map((cat) => (
             <button
               key={cat.id}
@@ -419,13 +454,13 @@ export default function TablonEventosTab({
       </div>
 
       {cargando ? (
-        <div className="py-6 text-center text-xs text-stone-400">Cargando agenda literaria...</div>
+        <div className="py-6 text-center text-xs text-stone-400">{evT.cargandoAgenda}</div>
       ) : eventos.length === 0 ? (
         <div className="bg-stone-50 border border-dashed border-stone-200 rounded-2xl p-6 text-center space-y-2.5">
           <p className="text-xs font-semibold text-stone-700">
             {!verTodosCp && cpFiltro
-              ? `No hay eventos próximos en el CP ${cpFiltro}.`
-              : 'No hay eventos próximos para este filtro.'}
+              ? `${evT.sinEventosEnCpPre}${cpFiltro}${evT.sinEventosEnCpPost}`
+              : evT.sinEventosFiltro}
           </p>
           {!verTodosCp && cpFiltro.length >= 2 ? (
             <button
@@ -433,18 +468,18 @@ export default function TablonEventosTab({
               onClick={() => setVerTodosCp(true)}
               className="px-3.5 py-1.5 bg-stone-900 hover:bg-stone-800 text-white rounded-xl text-xs font-semibold cursor-pointer transition"
             >
-              Ver eventos en toda la ciudad
+              {evT.verEventosTodaCiudad}
             </button>
           ) : (
             <p className="text-[11px] text-stone-400">
-              Anímate a publicar el primer encuentro literario con el botón superior.
+              {evT.animarPrimerEvento}
             </p>
           )}
         </div>
       ) : (
         <div className="space-y-2.5">
           {eventos.map((ev) => {
-            const catMeta = CATEGORIAS[ev.categoria] || CATEGORIAS.coloquio
+            const catMeta = categorias[ev.categoria] || categorias.coloquio
             const esMio = !ev.es_oficial && ev.creado_por === currentUserId
 
             return (
@@ -485,7 +520,7 @@ export default function TablonEventosTab({
                     <button
                       type="button"
                       onClick={() => eliminarEvento(ev.id)}
-                      title="Eliminar mi anuncio"
+                      title={evT.eliminarAnuncioTitle}
                       className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-lg cursor-pointer transition shrink-0"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -498,17 +533,20 @@ export default function TablonEventosTab({
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-stone-500">
                   <span className="inline-flex items-center gap-1 font-medium text-stone-700">
                     <MapPin className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                    {ev.lugar} · CP {ev.codigo_postal}
+                    {ev.lugar} · {evT.cpPrefijo} {ev.codigo_postal}
                   </span>
 
                   <div className="flex items-center gap-3">
                     {ev.es_oficial ? (
                       <span className="inline-flex items-center gap-1 font-semibold text-emerald-800">
                         <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
-                        <span>Publicado por Admin</span>
+                        <span>{evT.publicadoPorAdmin}</span>
                       </span>
                     ) : (
-                      <span>Publicado por {esMio ? 'ti' : ev.autor_nombre}</span>
+                      <span>
+                        {evT.publicadoPorPrefijo}
+                        {esMio ? evT.publicadoPorTi : ev.autor_nombre}
+                      </span>
                     )}
                     {ev.enlace_info && (
                       <a
@@ -517,7 +555,7 @@ export default function TablonEventosTab({
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline"
                       >
-                        <span>Más info</span>
+                        <span>{evT.masInfo}</span>
                         <ExternalLink className="w-3 h-3" />
                       </a>
                     )}

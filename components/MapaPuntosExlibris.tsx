@@ -1,7 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createClient } from '@/utils/supabase/client'
+import { useIdioma } from '@/context/IdiomaContext'
 import {
   BookOpen,
   Building2,
@@ -35,22 +36,38 @@ interface MapaPuntosExlibrisProps {
   onClose?: () => void
 }
 
-const ETIQUETAS_TIPO: Record<
-  PuntoExlibris['tipo'],
-  { label: string; color: string; bg: string }
-> = {
-  cafeteria: { label: 'Cafetería', color: 'text-amber-800', bg: 'bg-amber-100' },
-  libreria: { label: 'Librería de barrio', color: 'text-emerald-800', bg: 'bg-emerald-100' },
-  centro_cultural: { label: 'Biblioteca / Cultural', color: 'text-sky-800', bg: 'bg-sky-100' },
-}
-
 export default function MapaPuntosExlibris({
   codigoPostalInicial,
   modoSelector = false,
   onSeleccionarPunto,
   onClose,
 }: MapaPuntosExlibrisProps) {
+  const { t, idioma } = useIdioma()
+  const mp = t.mapaPuntosExlibris
   const supabase = createClient()
+
+  const etiquetasTipo = useMemo<
+    Record<PuntoExlibris['tipo'], { label: string; color: string; bg: string }>
+  >(
+    () => ({
+      cafeteria: {
+        label: mp.tipoCafeteria,
+        color: 'text-amber-800',
+        bg: 'bg-amber-100',
+      },
+      libreria: {
+        label: mp.tipoLibreria,
+        color: 'text-emerald-800',
+        bg: 'bg-emerald-100',
+      },
+      centro_cultural: {
+        label: mp.tipoCentroCultural,
+        color: 'text-sky-800',
+        bg: 'bg-sky-100',
+      },
+    }),
+    [mp.tipoCafeteria, mp.tipoLibreria, mp.tipoCentroCultural]
+  )
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null)
   const mapInstanceRef = useRef<import('leaflet').Map | null>(null)
@@ -187,20 +204,18 @@ export default function MapaPuntosExlibris({
       const {
         data: { user },
       } = await supabase.auth.getUser()
-      if (!user) throw new Error('Debes iniciar sesión.')
+      if (!user) throw new Error(mp.errorIniciarSesion)
 
       // Geocodificar dirección con Nominatim (OpenStreetMap gratuito)
       const q = encodeURIComponent(`${direccionNueva.trim()}, ${cpNuevo.trim()}, España`)
       const geoRes = await fetch(
         `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${q}`,
-        { headers: { 'Accept-Language': 'es' } }
+        { headers: { 'Accept-Language': idioma } }
       )
       const geoData = await geoRes.json()
 
       if (!Array.isArray(geoData) || geoData.length === 0) {
-        throw new Error(
-          'No hemos podido ubicar esa dirección exacta en el mapa. Prueba añadiendo la calle y el número.'
-        )
+        throw new Error(mp.errorUbicarDireccion)
       }
 
       const latitud = parseFloat(geoData[0].lat)
@@ -228,7 +243,7 @@ export default function MapaPuntosExlibris({
       setVerTodosCercanos(false)
       await cargarPuntos()
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Error al guardar el punto'
+      const msg = err instanceof Error ? err.message : mp.errorGuardarPunto
       alert(msg)
     } finally {
       setGuardandoPunto(false)
@@ -241,10 +256,10 @@ export default function MapaPuntosExlibris({
         <div>
           <h3 className="text-sm font-bold text-stone-900 flex items-center gap-1.5">
             <MapPin className="w-4 h-4 text-emerald-700" />
-            <span>Puntos Exlibris de intercambio</span>
+            <span>{mp.titulo}</span>
           </h3>
           <p className="text-[11px] text-stone-500">
-            Cafeterías, librerías y espacios públicos neutrales para entregar libros con seguridad.
+            {mp.subtitulo}
           </p>
         </div>
         {onClose && (
@@ -269,7 +284,7 @@ export default function MapaPuntosExlibris({
               setCpFiltro(e.target.value.replace(/\D/g, ''))
               setVerTodosCercanos(false)
             }}
-            placeholder="CP (ej. 20004)"
+            placeholder={mp.cpPlaceholder}
             className="w-28 px-2.5 py-1.5 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-800 focus:outline-none focus:border-emerald-600"
           />
           <button
@@ -281,7 +296,7 @@ export default function MapaPuntosExlibris({
                 : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-50'
             }`}
           >
-            {verTodosCercanos ? 'Mostrando todos' : 'Ver todos'}
+            {verTodosCercanos ? mp.mostrandoTodos : mp.verTodos}
           </button>
         </div>
 
@@ -291,7 +306,7 @@ export default function MapaPuntosExlibris({
           className="inline-flex items-center gap-1 px-3 py-1.5 bg-stone-900 hover:bg-stone-800 text-white rounded-xl text-xs font-semibold cursor-pointer transition"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span>Sugerir punto</span>
+          <span>{mp.sugerirPunto}</span>
         </button>
       </div>
 
@@ -301,14 +316,14 @@ export default function MapaPuntosExlibris({
           onSubmit={sugerirPunto}
           className="bg-stone-50 border border-stone-200 rounded-2xl p-3.5 space-y-2.5"
         >
-          <p className="text-xs font-bold text-stone-800">Proponer nuevo punto de intercambio</p>
+          <p className="text-xs font-bold text-stone-800">{mp.tituloFormNuevo}</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <input
               type="text"
               required
               value={nombreNuevo}
               onChange={(e) => setNombreNuevo(e.target.value)}
-              placeholder="Nombre (ej. Café Botanika)"
+              placeholder={mp.placeholderNombreNuevo}
               className="px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs focus:outline-none focus:border-emerald-600"
             />
             <select
@@ -316,9 +331,9 @@ export default function MapaPuntosExlibris({
               onChange={(e) => setTipoNuevo(e.target.value as PuntoExlibris['tipo'])}
               className="px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs focus:outline-none focus:border-emerald-600"
             >
-              <option value="cafeteria">Cafetería</option>
-              <option value="libreria">Librería de barrio</option>
-              <option value="centro_cultural">Biblioteca / Centro cultural</option>
+              <option value="cafeteria">{mp.opcionCafeteria}</option>
+              <option value="libreria">{mp.opcionLibreria}</option>
+              <option value="centro_cultural">{mp.opcionCentroCultural}</option>
             </select>
           </div>
           <div className="grid grid-cols-3 gap-2">
@@ -327,7 +342,7 @@ export default function MapaPuntosExlibris({
               required
               value={direccionNueva}
               onChange={(e) => setDireccionNueva(e.target.value)}
-              placeholder="Calle y número"
+              placeholder={mp.placeholderDireccionNueva}
               className="col-span-2 px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs focus:outline-none focus:border-emerald-600"
             />
             <input
@@ -336,7 +351,7 @@ export default function MapaPuntosExlibris({
               maxLength={5}
               value={cpNuevo}
               onChange={(e) => setCpNuevo(e.target.value.replace(/\D/g, ''))}
-              placeholder="CP"
+              placeholder={mp.placeholderCpNuevo}
               className="px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs focus:outline-none focus:border-emerald-600"
             />
           </div>
@@ -344,7 +359,7 @@ export default function MapaPuntosExlibris({
             type="text"
             value={horarioNuevo}
             onChange={(e) => setHorarioNuevo(e.target.value)}
-            placeholder="Horario orientativo (opcional, ej. L-S 10:00–20:00)"
+            placeholder={mp.placeholderHorarioNuevo}
             className="w-full px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs focus:outline-none focus:border-emerald-600"
           />
           <div className="flex justify-end gap-2">
@@ -353,7 +368,7 @@ export default function MapaPuntosExlibris({
               onClick={() => setMostrandoForm(false)}
               className="px-3 py-1.5 bg-stone-200/70 text-stone-700 rounded-xl text-xs font-medium cursor-pointer"
             >
-              Cancelar
+              {mp.cancelar}
             </button>
             <button
               type="submit"
@@ -361,7 +376,7 @@ export default function MapaPuntosExlibris({
               className="px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               {guardandoPunto && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              <span>{guardandoPunto ? 'Ubicando...' : 'Guardar punto'}</span>
+              <span>{guardandoPunto ? mp.ubicando : mp.guardarPunto}</span>
             </button>
           </div>
         </form>
@@ -372,7 +387,7 @@ export default function MapaPuntosExlibris({
         <div ref={mapContainerRef} className="h-full w-full" />
         {cargando && (
           <div className="absolute inset-0 bg-white/70 flex items-center justify-center text-xs text-stone-600 font-medium">
-            Cargando mapa...
+            {mp.cargandoMapa}
           </div>
         )}
       </div>
@@ -384,8 +399,8 @@ export default function MapaPuntosExlibris({
             <div className="flex flex-wrap items-center gap-1.5">
               <span
                 className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                  ETIQUETAS_TIPO[puntoActivo.tipo].bg
-                } ${ETIQUETAS_TIPO[puntoActivo.tipo].color}`}
+                  etiquetasTipo[puntoActivo.tipo].bg
+                } ${etiquetasTipo[puntoActivo.tipo].color}`}
               >
                 {puntoActivo.tipo === 'cafeteria' ? (
                   <Coffee className="w-3 h-3" />
@@ -394,11 +409,11 @@ export default function MapaPuntosExlibris({
                 ) : (
                   <Building2 className="w-3 h-3" />
                 )}
-                {ETIQUETAS_TIPO[puntoActivo.tipo].label}
+                {etiquetasTipo[puntoActivo.tipo].label}
               </span>
               {puntoActivo.verificado && (
                 <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-emerald-700">
-                  <CheckCircle2 className="w-3 h-3" /> Verificado
+                  <CheckCircle2 className="w-3 h-3" /> {mp.verificado}
                 </span>
               )}
             </div>
@@ -408,7 +423,9 @@ export default function MapaPuntosExlibris({
               {puntoActivo.direccion} ({puntoActivo.codigo_postal})
             </p>
             {puntoActivo.horario_orientativo && (
-              <p className="text-[11px] text-stone-400">Horario: {puntoActivo.horario_orientativo}</p>
+              <p className="text-[11px] text-stone-400">
+                {mp.horarioPrefijo} {puntoActivo.horario_orientativo}
+              </p>
             )}
           </div>
 
@@ -420,7 +437,7 @@ export default function MapaPuntosExlibris({
               className="px-3 py-2 bg-white border border-stone-200 hover:bg-stone-100 text-stone-700 rounded-xl text-xs font-medium inline-flex items-center gap-1"
             >
               <ExternalLink className="w-3.5 h-3.5" />
-              <span>Cómo llegar</span>
+              <span>{mp.comoLlegar}</span>
             </a>
 
             {modoSelector && onSeleccionarPunto && (
@@ -430,7 +447,7 @@ export default function MapaPuntosExlibris({
                 className="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
-                <span>Proponer aquí</span>
+                <span>{mp.proponerAqui}</span>
               </button>
             )}
           </div>
@@ -438,7 +455,7 @@ export default function MapaPuntosExlibris({
       ) : (
         !cargando && (
           <p className="text-xs text-stone-400 text-center py-2">
-            No hay puntos registrados todavía en este código postal. ¡Pulsa &ldquo;Sugerir punto&rdquo; para añadir el primero!
+            {mp.sinPuntosEnCp}
           </p>
         )
       )}

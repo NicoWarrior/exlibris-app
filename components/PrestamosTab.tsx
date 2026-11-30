@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createClient } from '@/utils/supabase/client'
 import { comprimirImagen } from '@/utils/comprimirImagen'
 import { enviarNotificacionPush } from '@/utils/notificaciones'
+import { useIdioma } from '@/context/IdiomaContext'
 import PortadaLibro from '@/components/PortadaLibro'
 import MapaPuntosExlibris, { PuntoExlibris } from '@/components/MapaPuntosExlibris'
 import { enviarNotificacionEmail } from '@/utils/notificacionesEmail'
@@ -69,7 +70,10 @@ interface PrestamosTabProps {
 }
 
 export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabProps) {
+  const { t, idioma } = useIdioma()
+  const p = t.prestamosTab
   const supabase = createClient()
+
   const [prestamos, setPrestamos] = useState<PrestamoItem[]>([])
   const [cargando, setCargando] = useState(true)
   const [procesandoId, setProcesandoId] = useState<string | null>(null)
@@ -118,17 +122,17 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
       return
     }
 
-    const prestamoIds = prestamosData.map((p) => p.id)
-    const ejemplarIds = Array.from(new Set(prestamosData.map((p) => p.ejemplar_id)))
+    const prestamoIds = prestamosData.map((item) => item.id)
+    const ejemplarIds = Array.from(new Set(prestamosData.map((item) => item.ejemplar_id)))
     const otroUserIds = Array.from(
       new Set(
-        prestamosData.map((p) =>
-          p.propietario_id === userId ? p.lector_id : p.propietario_id
+        prestamosData.map((item) =>
+          item.propietario_id === userId ? item.lector_id : item.propietario_id
         )
       )
     )
     const clubIds = Array.from(
-      new Set(prestamosData.map((p) => p.club_id).filter(Boolean) as string[])
+      new Set(prestamosData.map((item) => item.club_id).filter(Boolean) as string[])
     )
 
     const [
@@ -186,41 +190,47 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
             .in('isbn', isbns)
         : { data: [] }
 
-    const combinados: PrestamoItem[] = prestamosData.map((p) => {
-      const esPropietario = p.propietario_id === userId
-      const otroId = esPropietario ? p.lector_id : p.propietario_id
+    const combinados: PrestamoItem[] = prestamosData.map((item) => {
+      const esPropietario = item.propietario_id === userId
+      const otroId = esPropietario ? item.lector_id : item.propietario_id
       const perfil = perfilesData?.find((u) => u.id === otroId)
-      const ejemplar = ejemplaresData?.find((e) => e.id === p.ejemplar_id)
-      const libro = catalogoData?.find((c) => c.isbn === ejemplar?.isbn)
-      const club = clubesData?.find((c) => c.id === p.club_id)
+      const ejemplar = ejemplaresData?.find((e) => e.id === item.ejemplar_id)
+      const libro = catalogoData?.find((cat) => cat.isbn === ejemplar?.isbn)
+      const club = clubesData?.find((cl) => cl.id === item.club_id)
 
       return {
-        id: p.id,
-        ejemplar_id: p.ejemplar_id,
-        propietario_id: p.propietario_id,
-        lector_id: p.lector_id,
-        club_id: p.club_id,
-        estado: p.estado,
-        fecha_solicitud: p.fecha_solicitud,
-        fecha_entrega: p.fecha_entrega,
-        fecha_devolucion_real: p.fecha_devolucion_real,
-        foto_entrega_url: p.foto_entrega_url || null,
-        foto_devolucion_url: p.foto_devolucion_url || null,
-        titulo: libro?.titulo || 'Libro sin título',
-        autor: libro?.autor || 'Autor desconocido',
+        id: item.id,
+        ejemplar_id: item.ejemplar_id,
+        propietario_id: item.propietario_id,
+        lector_id: item.lector_id,
+        club_id: item.club_id,
+        estado: item.estado,
+        fecha_solicitud: item.fecha_solicitud,
+        fecha_entrega: item.fecha_entrega,
+        fecha_devolucion_real: item.fecha_devolucion_real,
+        foto_entrega_url: item.foto_entrega_url || null,
+        foto_devolucion_url: item.foto_devolucion_url || null,
+        titulo: libro?.titulo || p.libroSinTitulo,
+        autor: libro?.autor || p.autorDesconocido,
         portada_url: libro?.portada_url || '',
         isbn: ejemplar?.isbn || '',
         otro_usuario_nombre:
-          perfil?.nombre || perfil?.nombre_usuario || `Usuario #${otroId.slice(0, 4)}`,
+          perfil?.nombre || perfil?.nombre_usuario || `${p.usuarioPrefijo}${otroId.slice(0, 4)}`,
         club_nombre: club?.nombre || null,
         es_propietario: esPropietario,
-        sin_leer_count: conteoSinLeerPorPrestamo[p.id] || 0,
+        sin_leer_count: conteoSinLeerPorPrestamo[item.id] || 0,
       }
     })
 
     setPrestamos(combinados)
     setCargando(false)
-  }, [supabase, userId])
+  }, [
+    supabase,
+    userId,
+    p.libroSinTitulo,
+    p.autorDesconocido,
+    p.usuarioPrefijo,
+  ])
 
   useEffect(() => {
     cargarPrestamos()
@@ -236,10 +246,10 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
           const nuevo = payload.new as MensajeChat
           if (nuevo.remitente_id !== userId && nuevo.prestamo_id !== chatAbiertoId) {
             setPrestamos((prev) =>
-              prev.map((p) =>
-                p.id === nuevo.prestamo_id
-                  ? { ...p, sin_leer_count: p.sin_leer_count + 1 }
-                  : p
+              prev.map((item) =>
+                item.id === nuevo.prestamo_id
+                  ? { ...item, sin_leer_count: item.sin_leer_count + 1 }
+                  : item
               )
             )
           }
@@ -262,7 +272,7 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
         .eq('leido', false)
 
       setPrestamos((prev) =>
-        prev.map((p) => (p.id === prestamoId ? { ...p, sin_leer_count: 0 } : p))
+        prev.map((item) => (item.id === prestamoId ? { ...item, sin_leer_count: 0 } : item))
       )
       onCambioEstadoRef.current()
     },
@@ -365,8 +375,8 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
 
       await cargarPrestamos()
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Error desconocido'
-      alert(`No se pudo subir la foto: ${msg}`)
+      const msg = err instanceof Error ? err.message : p.errorDesconocido
+      alert(`${p.errorSubirFoto}: ${msg}`)
     } finally {
       setSubiendoFotoKey(null)
     }
@@ -394,12 +404,12 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
     setEnviandoMensaje(false)
 
     if (error) {
-      alert(`No se pudo enviar el mensaje: ${error.message}`)
+      alert(`${p.errorEnviarMensaje}: ${error.message}`)
       setNuevoMensaje(texto)
     } else if (data) {
       setMensajes((prev) => (prev.some((m) => m.id === data.id) ? prev : [...prev, data]))
 
-      const chatActual = prestamos.find((p) => p.id === chatAbiertoId)
+      const chatActual = prestamos.find((item) => item.id === chatAbiertoId)
       if (chatActual) {
         const destinatario = chatActual.es_propietario
           ? chatActual.lector_id
@@ -407,7 +417,7 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
 
         enviarNotificacionPush({
           destinatarioId: destinatario,
-          titulo: `Chat · ${chatActual.titulo}`,
+          titulo: `${p.notificacionChatPre} ${chatActual.titulo}`,
           cuerpo: texto,
           url: '/',
         })
@@ -435,21 +445,21 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
 
     setProcesandoId(null)
     if (pErr || eErr) {
-      alert(`Error al aceptar préstamo: ${pErr?.message || eErr?.message}`)
+      alert(`${p.errorAceptar}: ${pErr?.message || eErr?.message}`)
     } else {
       enviarNotificacionPush({
         destinatarioId: item.lector_id,
-        titulo: '¡Préstamo aceptado!',
-        cuerpo: `Te han aceptado el préstamo de "${item.titulo}". Entra al chat para quedar.`,
+        titulo: p.pushAceptadoTitulo,
+        cuerpo: `${p.pushAceptadoCuerpoPre}${item.titulo}${p.pushAceptadoCuerpoPost}`,
         url: '/',
       })
       enviarNotificacionEmail({
         destinatarioId: item.lector_id,
-        asunto: `✅ ¡Préstamo aceptado! "${item.titulo}"`,
-        titulo: `¡Préstamo aceptado!`,
-        cuerpo: `Te han aceptado el préstamo de "${item.titulo}"${
-          item.club_nombre ? ` en el club "${item.club_nombre}"` : ''
-        }.\n\nEntra en el chat de Préstamos para acordar dónde quedar.`,
+        asunto: `${p.emailAceptadoAsuntoPre}${item.titulo}${p.emailAceptadoAsuntoPost}`,
+        titulo: p.pushAceptadoTitulo,
+        cuerpo: `${p.emailAceptadoCuerpoPre}${item.titulo}${
+          item.club_nombre ? `${p.emailAceptadoCuerpoEnClub}${item.club_nombre}` : p.emailAceptadoCuerpoFueraClub
+        }${p.emailAceptadoCuerpoPost}`,
       })
       await cargarPrestamos()
       onCambioEstadoRef.current()
@@ -467,13 +477,13 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
 
     setProcesandoId(null)
     if (error) {
-      alert(`Error al actualizar solicitud: ${error.message}`)
+      alert(`${p.errorActualizarSolicitud}: ${error.message}`)
     } else {
       if (nuevoEstado === 'rechazado') {
         enviarNotificacionPush({
           destinatarioId: item.lector_id,
-          titulo: 'Solicitud no disponible',
-          cuerpo: `No ha sido posible prestar "${item.titulo}" en este momento.`,
+          titulo: p.pushRechazadoTitulo,
+          cuerpo: `${p.pushRechazadoCuerpoPre}${item.titulo}${p.pushRechazadoCuerpoPost}`,
           url: '/',
         })
       }
@@ -502,12 +512,12 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
 
     setProcesandoId(null)
     if (pErr || eErr) {
-      alert(`Error al registrar devolución: ${pErr?.message || eErr?.message}`)
+      alert(`${p.errorDevolucion}: ${pErr?.message || eErr?.message}`)
     } else {
       enviarNotificacionPush({
         destinatarioId: item.lector_id,
-        titulo: 'Devolución confirmada',
-        cuerpo: `Se ha registrado la devolución de "${item.titulo}". ¡No olvides dejar tu valoración en Historial!`,
+        titulo: p.pushDevueltoTitulo,
+        cuerpo: `${p.pushDevueltoCuerpoPre}${item.titulo}${p.pushDevueltoCuerpoPost}`,
         url: '/',
       })
       await cargarPrestamos()
@@ -519,7 +529,7 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
     if (item.es_propietario || procesandoId || avisosEnviados[item.id]) return
     setProcesandoId(item.id)
 
-    const textoAviso = `📚 Ya te he devuelto "${item.titulo}". Cuando puedas, entra en Préstamos y pulsa "Marcar como devuelto" para cerrarlo.`
+    const textoAviso = `${p.mensajeAvisoDevolucionPre}${item.titulo}${p.mensajeAvisoDevolucionPost}`
 
     const { data, error } = await supabase
       .from('mensajes_prestamo')
@@ -535,7 +545,7 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
     setProcesandoId(null)
 
     if (error) {
-      alert(`No se pudo enviar el recordatorio: ${error.message}`)
+      alert(`${p.errorRecordatorio}: ${error.message}`)
       return
     }
 
@@ -545,8 +555,8 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
 
     enviarNotificacionPush({
       destinatarioId: item.propietario_id,
-      titulo: `Recordatorio de devolución · ${item.titulo}`,
-      cuerpo: `Te avisan de que ya te han devuelto "${item.titulo}". Confírmalo en Préstamos.`,
+      titulo: `${p.pushRecordatorioTituloPre} ${item.titulo}`,
+      cuerpo: `${p.pushRecordatorioCuerpoPre}${item.titulo}${p.pushRecordatorioCuerpoPost}`,
       url: '/',
     })
 
@@ -584,7 +594,7 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
 
     setGuardandoResena(false)
     if (error) {
-      alert(`No se pudo guardar la valoración: ${error.message}`)
+      alert(`${p.errorGuardarResena}: ${error.message}`)
     } else {
       setMisResenas((prev) => ({
         ...prev,
@@ -602,20 +612,20 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
     estado === 'solicitado' || estado === 'activo' || estado === 'en_curso'
 
   const sinLeerActivos = prestamos
-    .filter((p) => esActivo(p.estado))
-    .reduce((acc, p) => acc + p.sin_leer_count, 0)
+    .filter((item) => esActivo(item.estado))
+    .reduce((acc, item) => acc + item.sin_leer_count, 0)
 
   const sinLeerHistorial = prestamos
-    .filter((p) => !esActivo(p.estado))
-    .reduce((acc, p) => acc + p.sin_leer_count, 0)
+    .filter((item) => !esActivo(item.estado))
+    .reduce((acc, item) => acc + item.sin_leer_count, 0)
 
-  const prestamosFiltrados = prestamos.filter((p) =>
-    filtroVista === 'activos' ? esActivo(p.estado) : !esActivo(p.estado)
+  const prestamosFiltrados = prestamos.filter((item) =>
+    filtroVista === 'activos' ? esActivo(item.estado) : !esActivo(item.estado)
   )
 
   const formatearHora = (iso: string) => {
     try {
-      return new Date(iso).toLocaleTimeString('es-ES', {
+      return new Date(iso).toLocaleTimeString(idioma, {
         hour: '2-digit',
         minute: '2-digit',
       })
@@ -627,7 +637,7 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
   const formatearFechaCorta = (iso: string | null) => {
     if (!iso) return ''
     try {
-      return new Date(iso).toLocaleDateString('es-ES', {
+      return new Date(iso).toLocaleDateString(idioma, {
         day: 'numeric',
         month: 'short',
       })
@@ -640,9 +650,9 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
     <div className="border-t border-stone-200 bg-stone-50 p-3.5 space-y-2.5">
       <div className="flex items-center justify-between">
         <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
-          Chat con {item.otro_usuario_nombre}
+          {p.chatConPrefijo} {item.otro_usuario_nombre}
         </span>
-        <span className="text-[10px] text-emerald-700 font-medium">● En tiempo real</span>
+        <span className="text-[10px] text-emerald-700 font-medium">{p.enTiempoReal}</span>
       </div>
 
       <div
@@ -652,15 +662,15 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
         {cargandoChat ? (
           <div className="h-full flex items-center justify-center text-xs text-stone-400">
             <Loader2 className="w-4 h-4 animate-spin mr-1.5" />
-            Cargando mensajes...
+            {p.cargandoMensajes}
           </div>
         ) : mensajes.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center px-4">
             <p className="text-xs text-stone-500 font-medium">
-              Aún no hay mensajes en este intercambio
+              {p.sinMensajesTitulo}
             </p>
             <p className="text-[11px] text-stone-400 mt-1">
-              Escribe para acordar dónde quedar o comentar qué te está pareciendo el libro.
+              {p.sinMensajesDesc}
             </p>
           </div>
         ) : (
@@ -681,7 +691,7 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
                   <p className="whitespace-pre-line">{msg.contenido}</p>
                 </div>
                 <span className="text-[10px] text-stone-400 mt-0.5 px-1">
-                  {esMio ? 'Tú' : item.otro_usuario_nombre} · {formatearHora(msg.creado_en)}
+                  {esMio ? p.tuNombre : item.otro_usuario_nombre} · {formatearHora(msg.creado_en)}
                 </span>
               </div>
             )
@@ -698,7 +708,7 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
               className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-[11px] font-semibold cursor-pointer transition"
             >
               <MapPin className="w-3 h-3" />
-              <span>{mostrarSelectorPunto ? 'Cerrar mapa' : 'Proponer Punto Exlibris'}</span>
+              <span>{mostrarSelectorPunto ? p.cerrarMapa : p.proponerPunto}</span>
             </button>
           </div>
 
@@ -708,8 +718,8 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
                 modoSelector
                 onClose={() => setMostrarSelectorPunto(false)}
                 onSeleccionarPunto={(punto: PuntoExlibris) => {
-                  const textoPunto = `📍 Propongo quedar en el Punto Exlibris: ${punto.nombre} (${punto.direccion}, CP ${punto.codigo_postal})${
-                    punto.horario_orientativo ? ` · Horario: ${punto.horario_orientativo}` : ''
+                  const textoPunto = `${p.propongoPuntoPre} ${punto.nombre} (${punto.direccion}, CP ${punto.codigo_postal})${
+                    punto.horario_orientativo ? ` · ${p.horarioPrefijo} ${punto.horario_orientativo}` : ''
                   }`
                   setNuevoMensaje(textoPunto)
                   setMostrarSelectorPunto(false)
@@ -726,7 +736,7 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
           maxLength={1000}
           value={nuevoMensaje}
           onChange={(e) => setNuevoMensaje(e.target.value)}
-          placeholder="Escribe un mensaje..."
+          placeholder={p.escribirMensajePlaceholder}
           className="flex-1 px-3 py-2 bg-white border border-stone-300 rounded-xl text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-emerald-600"
         />
         <button
@@ -735,7 +745,7 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
           className="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
         >
           <Send className="w-3.5 h-3.5" />
-          <span>Enviar</span>
+          <span>{p.enviar}</span>
         </button>
       </form>
     </div>
@@ -745,7 +755,7 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
     <div className="border-t border-stone-100 bg-stone-50/70 px-3.5 py-2.5">
       <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400 mb-2 flex items-center gap-1.5">
         <ImageIcon className="w-3 h-3" />
-        <span>Estado físico del ejemplar</span>
+        <span>{p.estadoFisicoTitulo}</span>
       </p>
 
       <div className="grid grid-cols-2 gap-2">
@@ -756,25 +766,25 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
               onClick={() =>
                 setFotoAmpliada({
                   url: item.foto_entrega_url!,
-                  titulo: `Estado en la entrega · ${item.titulo}`,
+                  titulo: `${p.tituloFotoEntregaPre} ${item.titulo}`,
                 })
               }
               className="flex items-center gap-2 text-left min-w-0 cursor-pointer group"
             >
               <img
                 src={item.foto_entrega_url}
-                alt="Estado entrega"
+                alt={p.entregaTitulo}
                 className="w-9 h-9 rounded-lg object-cover border border-stone-200 shrink-0 group-hover:opacity-90"
               />
               <div className="min-w-0">
-                <p className="text-[11px] font-semibold text-stone-800 truncate">Entrega</p>
-                <p className="text-[10px] text-emerald-700">Ver foto</p>
+                <p className="text-[11px] font-semibold text-stone-800 truncate">{p.entregaTitulo}</p>
+                <p className="text-[10px] text-emerald-700">{p.verFoto}</p>
               </div>
             </button>
           ) : (
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold text-stone-700">Entrega</p>
-              <p className="text-[10px] text-stone-400">Sin foto</p>
+              <p className="text-[11px] font-semibold text-stone-700">{p.entregaTitulo}</p>
+              <p className="text-[10px] text-stone-400">{p.sinFoto}</p>
             </div>
           )}
 
@@ -785,7 +795,7 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
               ) : (
                 <Camera className="w-3 h-3" />
               )}
-              <span>{item.foto_entrega_url ? 'Cambiar' : 'Subir'}</span>
+              <span>{item.foto_entrega_url ? p.cambiarFoto : p.subirFoto}</span>
               <input
                 type="file"
                 accept="image/*"
@@ -809,25 +819,25 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
               onClick={() =>
                 setFotoAmpliada({
                   url: item.foto_devolucion_url!,
-                  titulo: `Estado en la devolución · ${item.titulo}`,
+                  titulo: `${p.tituloFotoDevolucionPre} ${item.titulo}`,
                 })
               }
               className="flex items-center gap-2 text-left min-w-0 cursor-pointer group"
             >
               <img
                 src={item.foto_devolucion_url}
-                alt="Estado devolución"
+                alt={p.devolucionTitulo}
                 className="w-9 h-9 rounded-lg object-cover border border-stone-200 shrink-0 group-hover:opacity-90"
               />
               <div className="min-w-0">
-                <p className="text-[11px] font-semibold text-stone-800 truncate">Devolución</p>
-                <p className="text-[10px] text-emerald-700">Ver foto</p>
+                <p className="text-[11px] font-semibold text-stone-800 truncate">{p.devolucionTitulo}</p>
+                <p className="text-[10px] text-emerald-700">{p.verFoto}</p>
               </div>
             </button>
           ) : (
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold text-stone-700">Devolución</p>
-              <p className="text-[10px] text-stone-400">Sin foto</p>
+              <p className="text-[11px] font-semibold text-stone-700">{p.devolucionTitulo}</p>
+              <p className="text-[10px] text-stone-400">{p.sinFoto}</p>
             </div>
           )}
 
@@ -837,7 +847,7 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
             ) : (
               <Camera className="w-3 h-3" />
             )}
-            <span>{item.foto_devolucion_url ? 'Cambiar' : 'Subir'}</span>
+            <span>{item.foto_devolucion_url ? p.cambiarFoto : p.subirFoto}</span>
             <input
               type="file"
               accept="image/*"
@@ -859,7 +869,7 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
   if (cargando) {
     return (
       <div className="py-12 text-center text-xs text-stone-500">
-        Cargando movimientos y préstamos...
+        {p.cargandoMovimientos}
       </div>
     )
   }
@@ -868,11 +878,9 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h1 className="text-lg font-bold text-stone-900">Préstamos</h1>
+          <h1 className="text-lg font-bold text-stone-900">{p.titulo}</h1>
           <p className="text-xs text-stone-500">
-            {filtroVista === 'activos'
-              ? 'Gestiona entregas, fotos y quedadas en curso'
-              : 'Movimientos cerrados, chats y valoraciones globales'}
+            {filtroVista === 'activos' ? p.subtituloActivos : p.subtituloHistorial}
           </p>
         </div>
 
@@ -886,7 +894,7 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
                 : 'text-stone-600 hover:text-stone-900'
             }`}
           >
-            <span>En curso</span>
+            <span>{p.enCurso}</span>
             {sinLeerActivos > 0 && (
               <span className="bg-red-600 text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full">
                 {sinLeerActivos}
@@ -902,7 +910,7 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
                 : 'text-stone-600 hover:text-stone-900'
             }`}
           >
-            <span>Historial</span>
+            <span>{p.historial}</span>
             {sinLeerHistorial > 0 && (
               <span className="bg-red-600 text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full">
                 {sinLeerHistorial}
@@ -916,12 +924,10 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
         <div className="bg-white border border-dashed border-stone-300 rounded-2xl p-10 text-center">
           <BookOpen className="w-10 h-10 text-stone-300 mx-auto mb-3" />
           <h2 className="font-semibold text-stone-800 mb-1 text-sm">
-            {filtroVista === 'activos'
-              ? 'No tienes préstamos activos ni solicitudes pendientes'
-              : 'Aún no hay préstamos cerrados en tu historial'}
+            {filtroVista === 'activos' ? p.sinPrestamosTitulo : p.sinHistorialTitulo}
           </h2>
           <p className="text-xs text-stone-500 max-w-xs mx-auto">
-            Cuando pidas un libro o alguien te solicite uno de los tuyos, aparecerá aquí con su chat y acta fotográfica.
+            {p.sinPrestamosDesc}
           </p>
         </div>
       ) : filtroVista === 'historial' ? (
@@ -969,19 +975,19 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
                         }`}
                       >
                         {item.estado === 'devuelto'
-                          ? 'Devuelto'
+                          ? p.estadoDevuelto
                           : item.estado === 'rechazado'
-                          ? 'Rechazado'
-                          : 'Cancelado'}
+                          ? p.estadoRechazado
+                          : p.estadoCancelado}
                       </span>
                     </div>
 
                     <p className="text-[11px] text-stone-500 truncate mt-0.5">
-                      {item.es_propietario ? 'Prestado a' : 'De'}{' '}
+                      {item.es_propietario ? p.prestadoA : p.dePrefijo}{' '}
                       <strong className="text-stone-700 font-medium">
                         {item.otro_usuario_nombre}
                       </strong>
-                      {item.club_nombre ? ` · ${item.club_nombre}` : ' · Barrio'}
+                      {item.club_nombre ? ` · ${item.club_nombre}` : ` · ${p.barrioEtiqueta}`}
                       {fechaCierre && ` · ${fechaCierre}`}
                     </p>
 
@@ -1001,7 +1007,7 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
                         }`}
                       >
                         <MessageCircle className="w-3 h-3" />
-                        <span>{chatAbierto ? 'Cerrar' : 'Chat'}</span>
+                        <span>{chatAbierto ? p.cerrarCorto : p.chatCorto}</span>
                         {!chatAbierto && item.sin_leer_count > 0 && (
                           <span className="bg-red-600 text-white text-[9px] font-bold px-1 rounded-full">
                             {item.sin_leer_count}
@@ -1031,7 +1037,9 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
                             }`}
                           />
                           <span>
-                            {resenaGuardada ? `Tu nota: ${resenaGuardada.puntuacion}/5` : 'Valorar'}
+                            {resenaGuardada
+                              ? `${p.tuNotaPrefijo} ${resenaGuardada.puntuacion}/5`
+                              : p.valorar}
                           </span>
                         </button>
                       )}
@@ -1047,7 +1055,7 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
                           }
                           className="ml-auto px-2 py-1 text-[11px] font-medium text-stone-500 hover:text-stone-800 rounded-lg hover:bg-stone-100 flex items-center gap-0.5 cursor-pointer"
                         >
-                          <span>Fotos</span>
+                          <span>{p.fotos}</span>
                           {detallesAbiertos ? (
                             <ChevronUp className="w-3.5 h-3.5" />
                           ) : (
@@ -1067,10 +1075,10 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
                     <div className="flex items-center justify-between gap-2">
                       <div>
                         <p className="text-[11px] font-bold text-stone-800">
-                          Valora &ldquo;{item.titulo}&rdquo;
+                          {p.valoraPrefijo} &ldquo;{item.titulo}&rdquo;
                         </p>
                         <p className="text-[10px] text-stone-500">
-                          Visible con tu nombre en tu club y de forma anónima en toda la comunidad.
+                          {p.visibilidadResena}
                         </p>
                       </div>
                       <div className="flex items-center gap-0.5 shrink-0">
@@ -1098,7 +1106,7 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
                       maxLength={500}
                       value={comentarioDraft}
                       onChange={(e) => setComentarioDraft(e.target.value)}
-                      placeholder="¿Lo recomiendas? Escribe una breve opinión para ayudar a otros lectores..."
+                      placeholder={p.comentarioPlaceholder}
                       className="w-full px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-amber-500 resize-none"
                     />
 
@@ -1108,14 +1116,14 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
                         onClick={() => setResenaAbiertaId(null)}
                         className="px-2.5 py-1 bg-white border border-stone-200 text-stone-600 rounded-lg text-[11px] font-medium cursor-pointer"
                       >
-                        Cancelar
+                        {p.cancelar}
                       </button>
                       <button
                         type="submit"
                         disabled={guardandoResena}
                         className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-[11px] font-semibold cursor-pointer disabled:opacity-50"
                       >
-                        {guardandoResena ? 'Guardando...' : 'Publicar valoración'}
+                        {guardandoResena ? p.guardandoResena : p.publicarValoracion}
                       </button>
                     </div>
                   </form>
@@ -1170,12 +1178,16 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
                         {item.es_propietario ? (
                           <>
                             <ArrowUpRight className="w-3 h-3" />
-                            <span>Prestas a {item.otro_usuario_nombre}</span>
+                            <span>
+                              {p.prestasA} {item.otro_usuario_nombre}
+                            </span>
                           </>
                         ) : (
                           <>
                             <ArrowDownLeft className="w-3 h-3" />
-                            <span>Pides a {item.otro_usuario_nombre}</span>
+                            <span>
+                              {p.pidesA} {item.otro_usuario_nombre}
+                            </span>
                           </>
                         )}
                       </span>
@@ -1187,7 +1199,7 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
                             : 'bg-emerald-100 text-emerald-800'
                         }`}
                       >
-                        {item.estado === 'solicitado' ? 'Solicitado' : 'En préstamo'}
+                        {item.estado === 'solicitado' ? p.estadoSolicitado : p.estadoEnPrestamo}
                       </span>
                     </div>
 
@@ -1198,7 +1210,7 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
 
                     {item.club_nombre && (
                       <p className="text-[11px] text-stone-400">
-                        Club: <strong className="text-stone-600">{item.club_nombre}</strong>
+                        {p.clubPrefijo} <strong className="text-stone-600">{item.club_nombre}</strong>
                       </p>
                     )}
 
@@ -1215,7 +1227,7 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
                         }`}
                       >
                         <MessageCircle className="w-3.5 h-3.5" />
-                        <span>{chatAbierto ? 'Cerrar chat' : 'Chat quedada / novela'}</span>
+                        <span>{chatAbierto ? p.cerrarChat : p.chatQuedadaNovela}</span>
                         {!chatAbierto && item.sin_leer_count > 0 && (
                           <span className="ml-0.5 bg-red-600 text-white text-[10px] font-bold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center shadow-2xs">
                             {item.sin_leer_count}
@@ -1232,7 +1244,7 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
                             className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer"
                           >
                             <Check className="w-3.5 h-3.5" />
-                            <span>Aceptar</span>
+                            <span>{p.aceptar}</span>
                           </button>
                           <button
                             type="button"
@@ -1241,7 +1253,7 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
                             className="px-2.5 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer"
                           >
                             <X className="w-3.5 h-3.5" />
-                            <span>Rechazar</span>
+                            <span>{p.rechazar}</span>
                           </button>
                         </>
                       )}
@@ -1254,7 +1266,7 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
                           className="px-2.5 py-1.5 text-stone-500 hover:text-red-700 hover:bg-red-50 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer"
                         >
                           <Clock className="w-3.5 h-3.5" />
-                          <span>Cancelar solicitud</span>
+                          <span>{p.cancelarSolicitud}</span>
                         </button>
                       )}
 
@@ -1267,7 +1279,7 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
                             className="px-3 py-1.5 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                           >
                             <RotateCcw className="w-3.5 h-3.5" />
-                            <span>Marcar como devuelto</span>
+                            <span>{p.marcarComoDevuelto}</span>
                           </button>
                         )}
 
@@ -1286,12 +1298,12 @@ export default function PrestamosTab({ userId, onCambioEstado }: PrestamosTabPro
                             {avisosEnviados[item.id] ? (
                               <>
                                 <Check className="w-3.5 h-3.5" />
-                                <span>Aviso enviado</span>
+                                <span>{p.avisoEnviado}</span>
                               </>
                             ) : (
                               <>
                                 <BellRing className="w-3.5 h-3.5" />
-                                <span>Avisar devolución</span>
+                                <span>{p.avisarDevolucion}</span>
                               </>
                             )}
                           </button>

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/utils/supabase/client'
+import { useIdioma } from '@/context/IdiomaContext'
 import LibroModal, { LibroDetalle } from '@/components/LibroModal'
 import PortadaLibro from '@/components/PortadaLibro'
 import { enviarNotificacionPush } from '@/utils/notificaciones'
@@ -66,7 +67,24 @@ export default function ExplorarLocalTab({
   onAbrirPerfil,
   onSolicitado,
 }: ExplorarLocalTabProps) {
+  const { t, idioma } = useIdioma()
+  const l = t.explorarLocalTab
   const supabase = createClient()
+
+  const traducirGenero = (genero?: string | null) => {
+    if (!genero) return t.generos.Otros || 'Otros'
+    return t.generos[genero] || genero
+  }
+
+  const formatearVecino = useCallback(
+    (municipio: string | null, codigoPostal: string) => {
+      return municipio
+        ? `${l.vecinoPrefijo} ${municipio} (${codigoPostal})`
+        : `${l.vecinoCpPrefijo} ${codigoPostal}`
+    },
+    [l.vecinoPrefijo, l.vecinoCpPrefijo]
+  )
+
   const [cpActual, setCpActual] = useState<string>('')
   const [cpInput, setCpInput] = useState<string>('')
   const [librosZona, setLibrosZona] = useState<EjemplarLocal[]>([])
@@ -83,8 +101,6 @@ export default function ExplorarLocalTab({
   const [mostrarMapa, setMostrarMapa] = useState(false)
   const [mostrarTablon, setMostrarTablon] = useState(false)
 
-
-
   const cargarMisDeseos = useCallback(async () => {
     const { data } = await supabase
       .from('lista_deseos')
@@ -96,36 +112,36 @@ export default function ExplorarLocalTab({
     }
   }, [supabase, userId])
 
-const [eventosActivosCount, setEventosActivosCount] = useState(0)
-const [hayEventosNuevos, setHayEventosNuevos] = useState(false)
+  const [eventosActivosCount, setEventosActivosCount] = useState(0)
+  const [hayEventosNuevos, setHayEventosNuevos] = useState(false)
 
-const comprobarEventosZona = useCallback(
-  async (cpLimpio: string) => {
-    const ahoraIso = new Date().toISOString()
-    const prefijoProvincia = cpLimpio.slice(0, 2)
+  const comprobarEventosZona = useCallback(
+    async (cpLimpio: string) => {
+      const ahoraIso = new Date().toISOString()
+      const prefijoProvincia = cpLimpio.slice(0, 2)
 
-    const { data: eventosData, count } = await supabase
-      .from('eventos_literarios')
-      .select('id, creado_en', { count: 'exact' })
-      .like('codigo_postal', `${prefijoProvincia}%`)
-      .gte('fecha_evento', ahoraIso)
-      .order('creado_en', { ascending: false })
-      .limit(1)
+      const { data: eventosData, count } = await supabase
+        .from('eventos_literarios')
+        .select('id, creado_en', { count: 'exact' })
+        .like('codigo_postal', `${prefijoProvincia}%`)
+        .gte('fecha_evento', ahoraIso)
+        .order('creado_en', { ascending: false })
+        .limit(1)
 
-    const total = count || 0
-    setEventosActivosCount(total)
+      const total = count || 0
+      setEventosActivosCount(total)
 
-    if (total > 0 && eventosData && eventosData[0] && typeof window !== 'undefined') {
-      const claveVisto = `exlibris_tablon_ultimo_visto_${prefijoProvincia}`
-      const ultimoVisto = window.localStorage.getItem(claveVisto)
-      const ultimaMarca = eventosData[0].creado_en || String(eventosData[0].id)
-      setHayEventosNuevos(ultimoVisto !== ultimaMarca)
-    } else {
-      setHayEventosNuevos(false)
-    }
-  },
-  [supabase]
-)
+      if (total > 0 && eventosData && eventosData[0] && typeof window !== 'undefined') {
+        const claveVisto = `exlibris_tablon_ultimo_visto_${prefijoProvincia}`
+        const ultimoVisto = window.localStorage.getItem(claveVisto)
+        const ultimaMarca = eventosData[0].creado_en || String(eventosData[0].id)
+        setHayEventosNuevos(ultimoVisto !== ultimaMarca)
+      } else {
+        setHayEventosNuevos(false)
+      }
+    },
+    [supabase]
+  )
 
   const buscarEnCodigoPostal = useCallback(
     async (cp: string) => {
@@ -134,7 +150,7 @@ const comprobarEventosZona = useCallback(
         setLibrosZona([])
         setEventosActivosCount(0)
         setHayEventosNuevos(false)
-      return
+        return
       }
 
       setCargandoLibros(true)
@@ -215,10 +231,10 @@ const comprobarEventosZona = useCallback(
             prioridad_cercania: calcularPrioridadCp(cpVecino, cpLimpio),
             resenas_count: resenasLibro.length,
             media_estrellas: media,
-            libros_catalogo: catalogoData?.find((c) => c.isbn === ej.isbn) || {
+            libros_catalogo: catalogoData?.find((cat) => cat.isbn === ej.isbn) || {
               isbn: ej.isbn,
               titulo: `ISBN: ${ej.isbn}`,
-              autor: 'Autor desconocido',
+              autor: l.autorDesconocido,
               portada_url: '',
               genero: 'Otros',
               sinopsis: null,
@@ -230,7 +246,7 @@ const comprobarEventosZona = useCallback(
           if (a.prioridad_cercania !== b.prioridad_cercania) {
             return a.prioridad_cercania - b.prioridad_cercania
           }
-          return a.libros_catalogo.titulo.localeCompare(b.libros_catalogo.titulo, 'es', {
+          return a.libros_catalogo.titulo.localeCompare(b.libros_catalogo.titulo, idioma, {
             sensitivity: 'base',
           })
         })
@@ -238,9 +254,7 @@ const comprobarEventosZona = useCallback(
       setLibrosZona(combinados)
       setCargandoLibros(false)
     },
-    [supabase, userId, comprobarEventosZona]
-    
-    
+    [supabase, userId, comprobarEventosZona, l.autorDesconocido, idioma]
   )
 
   useEffect(() => {
@@ -288,9 +302,7 @@ const comprobarEventosZona = useCallback(
         })
       }
     } else {
-      const etiquetaVecino = ejemplar.municipio
-        ? `Vecino · ${ejemplar.municipio} (${ejemplar.codigo_postal})`
-        : `Vecino · CP ${ejemplar.codigo_postal}`
+      const etiquetaVecino = formatearVecino(ejemplar.municipio, ejemplar.codigo_postal)
 
       const { error } = await supabase.from('lista_deseos').upsert(
         {
@@ -328,25 +340,23 @@ const comprobarEventosZona = useCallback(
 
     setSolicitandoId(null)
     if (error) {
-      alert(`No se pudo enviar la solicitud: ${error.message}`)
+      alert(`${l.errorSolicitar}: ${error.message}`)
     } else {
       enviarNotificacionPush({
         destinatarioId: ejemplar.propietario_id,
-        titulo: `Solicitud vecinal (CP ${ejemplar.codigo_postal})`,
-        cuerpo: `Un vecino te ha pedido prestado "${ejemplar.libros_catalogo.titulo}"`,
+        titulo: `${l.notificacionTituloPre} ${ejemplar.codigo_postal}${l.notificacionTituloPost}`,
+        cuerpo: `${l.notificacionCuerpoPre}${ejemplar.libros_catalogo.titulo}${l.notificacionCuerpoPost}`,
         url: '/',
       })
       alert(
-        `Solicitud enviada al lector de CP ${ejemplar.codigo_postal}. Podréis acordar el punto de entrega desde la pestaña Préstamos.`
+        `${l.alertaEnviadaPre} ${ejemplar.codigo_postal}${l.alertaEnviadaPost}`
       )
       onSolicitado()
     }
   }
 
   const abrirDetalleLocal = (item: EjemplarLocal) => {
-    const etiquetaVecino = item.municipio
-      ? `Vecino · ${item.municipio} (${item.codigo_postal})`
-      : `Vecino · CP ${item.codigo_postal}`
+    const etiquetaVecino = formatearVecino(item.municipio, item.codigo_postal)
 
     setLibroSeleccionado({
       ejemplarId: item.id,
@@ -368,11 +378,11 @@ const comprobarEventosZona = useCallback(
     const termino = busqueda.trim().toLowerCase()
     if (!termino) return librosZona
     return librosZona.filter(
-      (l) =>
-        l.libros_catalogo?.titulo?.toLowerCase().includes(termino) ||
-        l.libros_catalogo?.autor?.toLowerCase().includes(termino) ||
-        l.codigo_postal.includes(termino) ||
-        (l.municipio && l.municipio.toLowerCase().includes(termino))
+      (item) =>
+        item.libros_catalogo?.titulo?.toLowerCase().includes(termino) ||
+        item.libros_catalogo?.autor?.toLowerCase().includes(termino) ||
+        item.codigo_postal.includes(termino) ||
+        (item.municipio && item.municipio.toLowerCase().includes(termino))
     )
   }, [librosZona, busqueda])
 
@@ -385,17 +395,17 @@ const comprobarEventosZona = useCallback(
   }, [librosPorTexto])
 
   const generosDisponibles = useMemo(() => {
-    const presentes = Object.keys(conteoPorGenero).sort((a, b) => a.localeCompare(b, 'es'))
+    const presentes = Object.keys(conteoPorGenero).sort((a, b) => a.localeCompare(b, idioma))
     return ['Todos', ...presentes]
-  }, [conteoPorGenero])
+  }, [conteoPorGenero, idioma])
 
   const librosFiltrados = useMemo(() => {
     if (generoFiltro === 'Todos') return librosPorTexto
-    return librosPorTexto.filter((l) => (l.libros_catalogo?.genero || 'Otros') === generoFiltro)
+    return librosPorTexto.filter((item) => (item.libros_catalogo?.genero || 'Otros') === generoFiltro)
   }, [librosPorTexto, generoFiltro])
 
   const resumenCercania = useMemo(() => {
-    const exactos = librosZona.filter((l) => l.prioridad_cercania === 0).length
+    const exactos = librosZona.filter((item) => item.prioridad_cercania === 0).length
     const cercanos = librosZona.length - exactos
     return { exactos, cercanos }
   }, [librosZona])
@@ -403,7 +413,7 @@ const comprobarEventosZona = useCallback(
   if (cargandoPerfil) {
     return (
       <div className="py-12 text-center text-xs text-stone-500">
-        Comprobando tu zona de lectura...
+        {l.comprobandoZona}
       </div>
     )
   }
@@ -412,15 +422,15 @@ const comprobarEventosZona = useCallback(
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h1 className="text-lg font-bold text-stone-900">Explorar en tu Barrio</h1>
+          <h1 className="text-lg font-bold text-stone-900">{l.titulo}</h1>
           <p className="text-xs text-stone-500">
-            Primero tu código postal y, a continuación, los alrededores disponibles
+            {l.subtitulo}
           </p>
         </div>
 
         <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 shrink-0">
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
-          <span>Identidad protegida</span>
+          <span>{l.identidadProtegida}</span>
         </span>
       </div>
 
@@ -435,7 +445,7 @@ const comprobarEventosZona = useCallback(
           maxLength={5}
           value={cpInput}
           onChange={(e) => setCpInput(e.target.value.replace(/\D/g, ''))}
-          placeholder="Código postal (ej. 20001)"
+          placeholder={l.cpPlaceholder}
           className="flex-1 text-xs font-mono text-stone-900 placeholder:text-stone-400 focus:outline-none"
         />
         <button
@@ -443,7 +453,7 @@ const comprobarEventosZona = useCallback(
           disabled={cpInput.length !== 5 || cargandoLibros}
           className="px-3.5 py-2 bg-stone-900 hover:bg-stone-800 text-white rounded-xl text-xs font-semibold cursor-pointer disabled:opacity-40"
         >
-          Buscar CP
+          {l.buscarCpBoton}
         </button>
       </form>
 
@@ -452,10 +462,10 @@ const comprobarEventosZona = useCallback(
           <MapPin className="w-9 h-9 text-stone-300 mx-auto" />
           <div className="space-y-1">
             <h2 className="font-semibold text-stone-800 text-sm">
-              Introduce un código postal o guarda el tuyo
+              {l.sinCpTitulo}
             </h2>
             <p className="text-xs text-stone-500 max-w-xs mx-auto">
-              Escribe arriba un código postal de 5 dígitos para ver libros en tu zona y alrededores o configura tu CP en Mi Perfil.
+              {l.sinCpDesc}
             </p>
           </div>
           <button
@@ -464,7 +474,7 @@ const comprobarEventosZona = useCallback(
             className="py-2 px-4 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
           >
             <UserCircle2 className="w-4 h-4" />
-            <span>Configurar mi código postal</span>
+            <span>{l.configurarCpBoton}</span>
           </button>
         </div>
       ) : (
@@ -483,7 +493,7 @@ const comprobarEventosZona = useCallback(
               }`}
             >
               <MapPin className="w-3.5 h-3.5" />
-              <span>{mostrarMapa ? 'Ocultar mapa' : 'Puntos de intercambio'}</span>
+              <span>{mostrarMapa ? l.ocultarMapa : l.puntosIntercambio}</span>
             </button>
 
             <button
@@ -503,7 +513,10 @@ const comprobarEventosZona = useCallback(
                     .then(({ data }) => {
                       if (data && data[0]) {
                         const marca = data[0].creado_en || String(data[0].id)
-                        window.localStorage.setItem(`exlibris_tablon_ultimo_visto_${prefijoProvincia}`, marca)
+                        window.localStorage.setItem(
+                          `exlibris_tablon_ultimo_visto_${prefijoProvincia}`,
+                          marca
+                        )
                       }
                       setHayEventosNuevos(false)
                     })
@@ -516,7 +529,7 @@ const comprobarEventosZona = useCallback(
               }`}
             >
               <Megaphone className="w-3.5 h-3.5" />
-              <span>{mostrarTablon ? 'Ocultar tablón' : 'Tablón literario'}</span>
+              <span>{mostrarTablon ? l.ocultarTablon : l.tablonLiterario}</span>
 
               {eventosActivosCount > 0 && !mostrarTablon && (
                 <span
@@ -550,12 +563,14 @@ const comprobarEventosZona = useCallback(
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2 text-[11px] text-stone-500 px-0.5">
                 <span>
-                  Mostrando <strong className="text-stone-800">{librosZona.length}</strong>{' '}
-                  {librosZona.length === 1 ? 'ejemplar' : 'ejemplares'} desde{' '}
-                  <strong className="text-stone-800">CP {cpActual}</strong>
+                  {l.mostrandoPrefijo}{' '}
+                  <strong className="text-stone-800">{librosZona.length}</strong>{' '}
+                  {librosZona.length === 1 ? l.ejemplarSingular : l.ejemplarPlural}{' '}
+                  {l.desdeCp} <strong className="text-stone-800">{l.cpPrefijo} {cpActual}</strong>
                 </span>
                 <span>
-                  {resumenCercania.exactos} en tu CP · {resumenCercania.cercanos} en alrededores
+                  {resumenCercania.exactos} {l.enTuCp} · {resumenCercania.cercanos}{' '}
+                  {l.enAlrededores}
                 </span>
               </div>
 
@@ -566,7 +581,7 @@ const comprobarEventosZona = useCallback(
                     type="text"
                     value={busqueda}
                     onChange={(e) => setBusqueda(e.target.value)}
-                    placeholder={`Filtrar cerca de CP ${cpActual} por título, autor o CP...`}
+                    placeholder={`${l.filtrarCercaPre} ${cpActual} ${l.filtrarCercaPost}`}
                     className="w-full pl-9 pr-8 py-2 bg-white border border-stone-200 rounded-xl text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-emerald-600"
                   />
                   {busqueda && (
@@ -589,7 +604,7 @@ const comprobarEventosZona = useCallback(
                         ? 'bg-emerald-700 text-white'
                         : 'text-stone-500 hover:text-stone-800'
                     }`}
-                    title="Vista cuadrícula de portadas"
+                    title={l.vistaGridTitle}
                   >
                     <LayoutGrid className="w-4 h-4" />
                   </button>
@@ -601,7 +616,7 @@ const comprobarEventosZona = useCallback(
                         ? 'bg-emerald-700 text-white'
                         : 'text-stone-500 hover:text-stone-800'
                     }`}
-                    title="Vista lista detallada"
+                    title={l.vistaListaTitle}
                   >
                     <List className="w-4 h-4" />
                   </button>
@@ -625,7 +640,7 @@ const comprobarEventosZona = useCallback(
                         }`}
                       >
                         {gen !== 'Todos' && <Tag className="w-2.5 h-2.5 opacity-75" />}
-                        <span>{gen}</span>
+                        <span>{gen === 'Todos' ? l.generoTodos : traducirGenero(gen)}</span>
                         <span
                           className={`text-[10px] px-1 rounded-full ${
                             generoFiltro === gen
@@ -645,20 +660,22 @@ const comprobarEventosZona = useCallback(
 
           {cargandoLibros ? (
             <div className="py-10 text-center text-xs text-stone-500">
-              Buscando ejemplares en CP {cpActual} y alrededores...
+              {l.buscandoEjemplaresPre} {cpActual} {l.buscandoEjemplaresPost}
             </div>
           ) : librosZona.length === 0 ? (
             <div className="bg-white border border-stone-200 rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xs">
               <div className="text-center max-w-sm mx-auto space-y-2">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-sky-800 bg-sky-50 border border-sky-200 px-3 py-1 rounded-full">
                   <MapPin className="w-3.5 h-3.5" />
-                  <span>CP {cpActual} · Vista previa del barrio</span>
+                  <span>
+                    {l.cpPrefijo} {cpActual} · {l.vistaPreviaBadge}
+                  </span>
                 </span>
                 <h2 className="font-bold text-stone-900 text-base">
-                  Aún no hay libros activos cerca del CP {cpActual}
+                  {l.sinLibrosTituloPre} {cpActual}
                 </h2>
                 <p className="text-xs text-stone-500 leading-relaxed">
-                  Así aparecerán los ejemplares anónimos de tus vecinos. Puedes estrenar esta zona activando alguno de tus libros desde Estantería.
+                  {l.sinLibrosDesc}
                 </p>
               </div>
 
@@ -692,7 +709,7 @@ const comprobarEventosZona = useCallback(
                     >
                       <div className="flex items-center justify-between gap-1">
                         <span className="text-[9px] font-bold uppercase tracking-wider bg-white/20 px-1.5 py-0.5 rounded">
-                          Ejemplo
+                          {l.ejemploBadge}
                         </span>
                         <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-900">
                           {ejemplo.cp}
@@ -711,9 +728,9 @@ const comprobarEventosZona = useCallback(
                       <p className="font-semibold text-stone-800 text-[10px] truncate">
                         {ejemplo.titulo}
                       </p>
-                      <p className="text-[9px] text-stone-400 truncate">Vecino anónimo</p>
+                      <p className="text-[9px] text-stone-400 truncate">{l.vecinoAnonimo}</p>
                       <div className="py-1 bg-emerald-700/90 text-white rounded-md text-[9px] font-semibold text-center">
-                        Pedir
+                        {l.ejemploPedir}
                       </div>
                     </div>
                   </div>
@@ -723,7 +740,7 @@ const comprobarEventosZona = useCallback(
           ) : librosFiltrados.length === 0 ? (
             <div className="bg-white border border-stone-200 rounded-2xl p-8 text-center">
               <p className="text-xs font-semibold text-stone-700">
-                No hay libros que coincidan con ese filtro cerca del CP {cpActual}
+                {l.sinResultadosFiltroPre} {cpActual}
               </p>
               <button
                 type="button"
@@ -733,7 +750,7 @@ const comprobarEventosZona = useCallback(
                 }}
                 className="mt-3 px-3 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-lg text-xs font-medium cursor-pointer"
               >
-                Limpiar filtros
+                {l.limpiarFiltros}
               </button>
             </div>
           ) : vistaZona === 'grid' ? (
@@ -801,7 +818,7 @@ const comprobarEventosZona = useCallback(
                           className="flex-1 py-1 px-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-[10px] font-semibold flex items-center justify-center gap-1 transition cursor-pointer"
                         >
                           <Send className="w-2.5 h-2.5" />
-                          <span>{solicitandoId === item.id ? 'Pidiendo...' : 'Pedir'}</span>
+                          <span>{solicitandoId === item.id ? l.pidiendo : l.pedir}</span>
                         </button>
 
                         <button
@@ -813,8 +830,8 @@ const comprobarEventosZona = useCallback(
                           disabled={guardandoDeseoId === item.id}
                           title={
                             deseosIsbns.has(item.isbn)
-                              ? 'Quitar de mi lista ¡Me lo apunto!'
-                              : 'Guardar en mi lista ¡Me lo apunto!'
+                              ? l.quitarDeseoTitle
+                              : l.guardarDeseoTitle
                           }
                           className={`p-1.5 rounded-lg border transition cursor-pointer shrink-0 ${
                             deseosIsbns.has(item.isbn)
@@ -838,9 +855,7 @@ const comprobarEventosZona = useCallback(
             <div className="space-y-2">
               {librosFiltrados.map((item) => {
                 const esCpExacto = item.prioridad_cercania === 0
-                const etiquetaVecino = item.municipio
-                  ? `Vecino · ${item.municipio} (${item.codigo_postal})`
-                  : `Vecino · CP ${item.codigo_postal}`
+                const etiquetaVecino = formatearVecino(item.municipio, item.codigo_postal)
 
                 return (
                   <div
@@ -868,7 +883,7 @@ const comprobarEventosZona = useCallback(
                               : 'bg-sky-100 text-sky-900'
                           }`}
                         >
-                          {esCpExacto ? 'Tu CP' : 'Cerca'}
+                          {esCpExacto ? l.etiquetaTuCp : l.etiquetaCerca}
                         </span>
                       </div>
                       <p className="text-[11px] text-stone-500 truncate mt-0.5">
@@ -883,7 +898,7 @@ const comprobarEventosZona = useCallback(
                           </span>
                           {item.libros_catalogo?.genero && (
                             <span className="text-[10px] font-medium bg-stone-100 text-stone-600 px-2 py-0.5 rounded-md truncate">
-                              {item.libros_catalogo.genero}
+                              {traducirGenero(item.libros_catalogo.genero)}
                             </span>
                           )}
                           {item.media_estrellas && (
@@ -905,7 +920,7 @@ const comprobarEventosZona = useCallback(
                             className="py-1 px-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-[10px] font-semibold flex items-center gap-1 transition cursor-pointer"
                           >
                             <Send className="w-2.5 h-2.5" />
-                            <span>{solicitandoId === item.id ? 'Pidiendo...' : 'Pedir'}</span>
+                            <span>{solicitandoId === item.id ? l.pidiendo : l.pedir}</span>
                           </button>
 
                           <button
@@ -917,8 +932,8 @@ const comprobarEventosZona = useCallback(
                             disabled={guardandoDeseoId === item.id}
                             title={
                               deseosIsbns.has(item.isbn)
-                                ? 'Quitar de mi lista ¡Me lo apunto!'
-                                : 'Guardar en mi lista ¡Me lo apunto!'
+                                ? l.quitarDeseoTitle
+                                : l.guardarDeseoTitle
                             }
                             className={`p-1.5 rounded-lg border transition cursor-pointer ${
                               deseosIsbns.has(item.isbn)

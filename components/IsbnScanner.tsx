@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode'
 import { createClient } from '@/utils/supabase/client'
+import { useIdioma } from '@/context/IdiomaContext'
 import { GENEROS_ESTANDAR, normalizarGenero } from '@/utils/generos'
 import {
   Camera,
@@ -41,7 +42,12 @@ function limpiarHtml(texto?: string | null): string | null {
 }
 
 export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScannerProps) {
+  const { t } = useIdioma()
+  const s = t.isbnScanner
   const supabase = createClient()
+
+  const traducirGenero = (genero: string) => t.generos[genero] || genero
+
   const [modo, setModo] = useState<'camara' | 'manual'>('camara')
   const [isbnManual, setIsbnManual] = useState('')
   const [procesando, setProcesando] = useState(false)
@@ -151,19 +157,19 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
           onClose()
         }
       } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : 'Error al guardar el libro'
+        const msg = err instanceof Error ? err.message : s.errorGuardarLibro
         alert(msg)
         setProcesando(false)
       }
     },
-    [supabase, userId, onBookAdded, onClose]
+    [supabase, userId, onBookAdded, onClose, s.errorGuardarLibro]
   )
 
   const buscarFichaPorIsbn = useCallback(
     async (isbnCrudo: string) => {
       const isbn = isbnCrudo.replace(/[^0-9Xx]/g, '').toUpperCase()
       if (isbn.length !== 10 && isbn.length !== 13) {
-        alert('El ISBN debe tener 10 o 13 dígitos.')
+        alert(s.isbnLongitudInvalida)
         escaneadoRef.current = false
         return
       }
@@ -186,14 +192,20 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
 
         const necesitaMetadatos =
           !existente ||
+          titulo.startsWith(s.libroIsbnPrefijo) ||
           titulo.startsWith('Libro ISBN ') ||
+          autor === s.autorDesconocido ||
           autor === 'Autor desconocido' ||
           genero === 'Otros' ||
           !sinopsis
 
         if (necesitaMetadatos) {
-          if (titulo.startsWith('Libro ISBN ')) titulo = ''
-          if (autor === 'Autor desconocido') autor = ''
+          if (titulo.startsWith(s.libroIsbnPrefijo) || titulo.startsWith('Libro ISBN ')) {
+            titulo = ''
+          }
+          if (autor === s.autorDesconocido || autor === 'Autor desconocido') {
+            autor = ''
+          }
 
           // 1. Google Books por ISBN exacto
           try {
@@ -296,7 +308,7 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
                   }
                   if (Array.isArray(libroOL.subjects)) {
                     const temas = libroOL.subjects
-                      .map((s: { name?: string }) => s.name)
+                      .map((subj: { name?: string }) => subj.name)
                       .filter(Boolean)
                     categoriasCrudas.push(...temas)
                   }
@@ -327,13 +339,19 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
         })
         setProcesando(false)
       } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : 'Error al buscar el libro'
+        const msg = err instanceof Error ? err.message : s.errorBuscarLibro
         alert(msg)
         escaneadoRef.current = false
         setProcesando(false)
       }
     },
-    [supabase]
+    [
+      supabase,
+      s.isbnLongitudInvalida,
+      s.libroIsbnPrefijo,
+      s.autorDesconocido,
+      s.errorBuscarLibro,
+    ]
   )
 
   const buscarRef = useRef(buscarFichaPorIsbn)
@@ -341,28 +359,31 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
     buscarRef.current = buscarFichaPorIsbn
   }, [buscarFichaPorIsbn])
 
-  const forzarEnfoque = useCallback(async (track: MediaStreamTrack | null, avisar = false) => {
-    if (!track || typeof track.getCapabilities !== 'function') return
-    try {
-      const caps = track.getCapabilities() as MediaTrackCapabilities & {
-        focusMode?: string[]
+  const forzarEnfoque = useCallback(
+    async (track: MediaStreamTrack | null, avisar = false) => {
+      if (!track || typeof track.getCapabilities !== 'function') return
+      try {
+        const caps = track.getCapabilities() as MediaTrackCapabilities & {
+          focusMode?: string[]
+        }
+        if (caps.focusMode?.includes('single-shot')) {
+          await track.applyConstraints({
+            advanced: [{ focusMode: 'single-shot' } as MediaTrackConstraintSet],
+          })
+          await new Promise((r) => setTimeout(r, 300))
+        }
+        if (caps.focusMode?.includes('continuous')) {
+          await track.applyConstraints({
+            advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet],
+          })
+        }
+        if (avisar) mostrarAvisoTemporal(s.enfoqueActualizado)
+      } catch {
+        if (avisar) mostrarAvisoTemporal(s.autoenfoqueSistema)
       }
-      if (caps.focusMode?.includes('single-shot')) {
-        await track.applyConstraints({
-          advanced: [{ focusMode: 'single-shot' } as MediaTrackConstraintSet],
-        })
-        await new Promise((r) => setTimeout(r, 300))
-      }
-      if (caps.focusMode?.includes('continuous')) {
-        await track.applyConstraints({
-          advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet],
-        })
-      }
-      if (avisar) mostrarAvisoTemporal('Enfoque actualizado')
-    } catch {
-      if (avisar) mostrarAvisoTemporal('Autoenfoque gestionado por el sistema')
-    }
-  }, [])
+    },
+    [s.enfoqueActualizado, s.autoenfoqueSistema]
+  )
 
   useEffect(() => {
     if (modo !== 'camara' || fichaPrevia) return
@@ -484,9 +505,7 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
         }
       } catch {
         if (montado) {
-          setErrorCamara(
-            'No se pudo abrir la cámara. Comprueba los permisos del navegador o introduce el ISBN a mano.'
-          )
+          setErrorCamara(s.errorAbrirCamara)
         }
       }
     }
@@ -497,7 +516,15 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
       montado = false
       detenerCamaraSegura()
     }
-  }, [modo, fichaPrevia, indiceCamara, camarasDisponibles, detenerCamaraSegura, forzarEnfoque])
+  }, [
+    modo,
+    fichaPrevia,
+    indiceCamara,
+    camarasDisponibles,
+    detenerCamaraSegura,
+    forzarEnfoque,
+    s.errorAbrirCamara,
+  ])
 
   const toggleLinterna = async () => {
     const track = videoTrackRef.current
@@ -513,7 +540,7 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
         await track.applyConstraints({ torch: nuevoEstado } as MediaTrackConstraintSet)
         setLinternaActiva(nuevoEstado)
       } catch {
-        mostrarAvisoTemporal('Este navegador no permite controlar el flash en esta lente')
+        mostrarAvisoTemporal(s.errorFlashNoSoportado)
       }
     }
   }
@@ -526,7 +553,7 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
         zoom?: { min: number; max: number }
       }
       if (!caps.zoom || caps.zoom.max <= (caps.zoom.min || 1)) {
-        mostrarAvisoTemporal('Zoom no disponible en esta lente')
+        mostrarAvisoTemporal(s.zoomNoDisponible)
         return
       }
       const nuevoZoom = zoomActivo ? caps.zoom.min || 1 : Math.min(1.8, caps.zoom.max)
@@ -536,13 +563,13 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
       setZoomActivo(!zoomActivo)
       await forzarEnfoque(track, false)
     } catch {
-      mostrarAvisoTemporal('Zoom no soportado')
+      mostrarAvisoTemporal(s.zoomNoSoportado)
     }
   }
 
   const cambiarLente = async () => {
     if (camarasDisponibles.length <= 1) {
-      mostrarAvisoTemporal('Solo hay 1 cámara trasera expuesta por el navegador')
+      mostrarAvisoTemporal(s.soloUnaCamara)
       return
     }
     await detenerCamaraSegura()
@@ -566,7 +593,7 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
         <div className="px-5 py-3.5 border-b border-stone-100 flex items-center justify-between">
           <div className="flex items-center gap-2 font-bold text-stone-900 text-sm">
             <ScanBarcode className="w-4 h-4 text-emerald-700" />
-            <span>{fichaPrevia ? 'Revisar ficha del libro' : 'Añadir libro por ISBN'}</span>
+            <span>{fichaPrevia ? s.tituloRevisarFicha : s.tituloAnadirIsbn}</span>
           </div>
           <button
             type="button"
@@ -590,7 +617,7 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
                 }`}
               >
                 <Camera className="w-3.5 h-3.5" />
-                <span>Cámara</span>
+                <span>{s.modoCamara}</span>
               </button>
               <button
                 type="button"
@@ -605,7 +632,7 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
                 }`}
               >
                 <Keyboard className="w-3.5 h-3.5" />
-                <span>Escribir ISBN</span>
+                <span>{s.modoEscribirIsbn}</span>
               </button>
             </div>
           )}
@@ -614,7 +641,7 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
             <div className="py-14 flex flex-col items-center justify-center text-center gap-2">
               <Loader2 className="w-7 h-7 animate-spin text-emerald-700" />
               <p className="text-xs font-semibold text-stone-800">
-                Buscando ficha, portada y sinopsis...
+                {s.buscandoFicha}
               </p>
             </div>
           ) : fichaPrevia ? (
@@ -632,7 +659,7 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={fichaPrevia.portadaUrl}
-                      alt={fichaPrevia.titulo || 'Portada'}
+                      alt={fichaPrevia.titulo || s.portadaAltDefault}
                       className="w-full h-full object-cover"
                       onError={(e) => {
                         ;(e.currentTarget as HTMLImageElement).style.display = 'none'
@@ -640,7 +667,7 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
                     />
                   ) : (
                     <span className="text-[10px] text-stone-400 text-center px-1">
-                      Sin portada
+                      {s.sinPortada}
                     </span>
                   )}
                 </div>
@@ -648,13 +675,13 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
                 <div className="flex-1 min-w-0 flex flex-col justify-between">
                   <div>
                     <span className="inline-block text-[10px] font-mono bg-stone-200/80 text-stone-700 px-2 py-0.5 rounded-md">
-                      ISBN {fichaPrevia.isbn}
+                      {s.isbnPrefijo} {fichaPrevia.isbn}
                     </span>
                     <p className="text-xs font-bold text-stone-900 mt-1 line-clamp-2">
-                      {fichaPrevia.titulo || 'Título pendiente de completar'}
+                      {fichaPrevia.titulo || s.tituloPendiente}
                     </p>
                     <p className="text-[11px] text-stone-500 truncate">
-                      {fichaPrevia.autor || 'Autor pendiente'}
+                      {fichaPrevia.autor || s.autorPendiente}
                     </p>
                   </div>
 
@@ -666,15 +693,15 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
                     }`}
                   >
                     {fichaPrevia.encontradoEnCatalogo
-                      ? 'Revisa género y sinopsis antes de guardar'
-                      : 'No encontrado en catálogos; complétalo a mano'}
+                      ? s.fichaEncontradaAviso
+                      : s.fichaNoEncontradaAviso}
                   </p>
                 </div>
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">
-                  Título del libro *
+                  {s.labelTitulo}
                 </label>
                 <input
                   type="text"
@@ -683,14 +710,14 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
                   onChange={(e) =>
                     setFichaPrevia({ ...fichaPrevia, titulo: e.target.value })
                   }
-                  placeholder="Título del libro"
+                  placeholder={s.placeholderTitulo}
                   className="w-full px-3.5 py-2 bg-stone-50 border border-stone-300 rounded-xl text-xs text-stone-900 focus:outline-none focus:border-emerald-600"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">
-                  Autor o autores *
+                  {s.labelAutor}
                 </label>
                 <input
                   type="text"
@@ -699,14 +726,14 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
                   onChange={(e) =>
                     setFichaPrevia({ ...fichaPrevia, autor: e.target.value })
                   }
-                  placeholder="Autor o autores"
+                  placeholder={s.placeholderAutor}
                   className="w-full px-3.5 py-2 bg-stone-50 border border-stone-300 rounded-xl text-xs text-stone-900 focus:outline-none focus:border-emerald-600"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">
-                  Género (auto-detectado)
+                  {s.labelGenero}
                 </label>
                 <select
                   value={fichaPrevia.genero}
@@ -717,7 +744,7 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
                 >
                   {GENEROS_ESTANDAR.map((g) => (
                     <option key={g} value={g}>
-                      {g}
+                      {traducirGenero(g)}
                     </option>
                   ))}
                 </select>
@@ -725,10 +752,10 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
 
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">
-                  Sinopsis{' '}
+                  {s.labelSinopsis}{' '}
                   {!fichaPrevia.sinopsis && (
                     <span className="font-normal text-amber-700">
-                      (no disponible en API, puedes añadirla)
+                      {s.sinopsisNoDisponible}
                     </span>
                   )}
                 </label>
@@ -738,7 +765,7 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
                   onChange={(e) =>
                     setFichaPrevia({ ...fichaPrevia, sinopsis: e.target.value })
                   }
-                  placeholder="Resumen o contraportada del libro..."
+                  placeholder={s.placeholderSinopsis}
                   className="w-full px-3.5 py-2 bg-stone-50 border border-stone-300 rounded-xl text-xs text-stone-900 focus:outline-none focus:border-emerald-600 resize-none"
                 />
               </div>
@@ -753,14 +780,14 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
                     }}
                     className="px-3 py-2.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl text-xs font-semibold cursor-pointer"
                   >
-                    Descartar
+                    {s.descartar}
                   </button>
                   <button
                     type="submit"
                     className="flex-1 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Check className="w-4 h-4" />
-                    <span>Guardar en estantería</span>
+                    <span>{s.guardarEnEstanteria}</span>
                   </button>
                 </div>
 
@@ -773,7 +800,7 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
                   className="w-full py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <PlusCircle className="w-3.5 h-3.5" />
-                  <span>Guardar y escanear otro</span>
+                  <span>{s.guardarYEscanearOtro}</span>
                 </button>
               </div>
             </form>
@@ -787,7 +814,7 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
                     onClick={() => setModo('manual')}
                     className="px-3 py-1.5 bg-amber-800 text-white rounded-lg font-semibold cursor-pointer"
                   >
-                    Introducir ISBN manualmente
+                    {s.introducirIsbnManual}
                   </button>
                 </div>
               ) : (
@@ -814,7 +841,7 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
                         className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-black/75 text-white hover:bg-black flex items-center gap-1 transition cursor-pointer"
                       >
                         <Crosshair className="w-3.5 h-3.5" />
-                        <span>Enfocar</span>
+                        <span>{s.enfocar}</span>
                       </button>
 
                       <button
@@ -823,7 +850,7 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
                         className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-black/75 text-white hover:bg-black flex items-center gap-1 transition cursor-pointer"
                       >
                         <RefreshCw className="w-3.5 h-3.5" />
-                        <span>Lente</span>
+                        <span>{s.lente}</span>
                       </button>
 
                       <button
@@ -836,7 +863,7 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
                         }`}
                       >
                         <ZoomIn className="w-3.5 h-3.5" />
-                        <span>{zoomActivo ? '1.6x' : '1x'}</span>
+                        <span>{zoomActivo ? s.zoomActivoEtiqueta : s.zoomInactivoEtiqueta}</span>
                       </button>
 
                       <button
@@ -847,7 +874,7 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
                             ? 'bg-amber-400 text-stone-950'
                             : 'bg-black/75 text-white hover:bg-black'
                         }`}
-                        title="Encender/apagar linterna"
+                        title={s.linternaTitle}
                       >
                         <Flashlight className="w-4 h-4" />
                       </button>
@@ -855,7 +882,10 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
                   </div>
 
                   <p className="text-[11px] text-stone-500 text-center leading-relaxed">
-                    Mantén el móvil a <strong>20–25 cm</strong> del código de barras. Si ves el libro borroso, pulsa <strong>Enfocar</strong> o cambia de <strong>Lente</strong>.
+                    {s.instruccionCamaraPre} <strong>{s.instruccionCamaraRango}</strong>{' '}
+                    {s.instruccionCamaraPost} <strong>{s.instruccionCamaraEnfocar}</strong>{' '}
+                    {s.instruccionCamaraO} <strong>{s.instruccionCamaraLente}</strong>
+                    {s.instruccionCamaraFin}
                   </p>
                 </>
               )}
@@ -870,7 +900,7 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
             >
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1.5">
-                  Código ISBN (10 o 13 dígitos)
+                  {s.labelIsbnManual}
                 </label>
                 <input
                   type="text"
@@ -878,7 +908,7 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
                   required
                   value={isbnManual}
                   onChange={(e) => setIsbnManual(e.target.value)}
-                  placeholder="Ej. 9788408043645"
+                  placeholder={s.placeholderIsbnManual}
                   className="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-300 rounded-xl text-sm text-stone-900 focus:outline-none focus:border-emerald-600"
                 />
               </div>
@@ -886,7 +916,7 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
                 type="submit"
                 className="w-full py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold rounded-xl text-xs cursor-pointer"
               >
-                Buscar ficha del libro
+                {s.buscarFichaBoton}
               </button>
             </form>
           )}

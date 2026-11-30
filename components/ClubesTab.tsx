@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/utils/supabase/client'
 import { enviarNotificacionPush } from '@/utils/notificaciones'
+import { useIdioma } from '@/context/IdiomaContext'
 import LibroModal, { LibroDetalle } from '@/components/LibroModal'
 import PortadaLibro from '@/components/PortadaLibro'
 import { enviarNotificacionEmail } from '@/utils/notificacionesEmail'
@@ -67,7 +68,15 @@ interface ClubesTabProps {
 }
 
 export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
+  const { t, idioma } = useIdioma()
+  const c = t.clubesTab
   const supabase = createClient()
+
+  const traducirGenero = (genero?: string | null) => {
+    if (!genero) return t.generos.Otros || 'Otros'
+    return t.generos[genero] || genero
+  }
+
   const [clubes, setClubes] = useState<Club[]>([])
   const [clubActivo, setClubActivo] = useState<Club | null>(null)
   const [librosClub, setLibrosClub] = useState<EjemplarClub[]>([])
@@ -132,7 +141,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
       if (clubesData && clubesData.length > 0) {
         setClubes(clubesData)
         setClubActivo((prev) =>
-          prev && clubesData.some((c) => c.id === prev.id) ? prev : clubesData[0]
+          prev && clubesData.some((cItem) => cItem.id === prev.id) ? prev : clubesData[0]
         )
       } else {
         setClubes([])
@@ -170,15 +179,17 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
           usuario_id: m.usuario_id,
           rol: m.rol,
           nombre: esYo
-            ? 'Tú'
-            : perfil?.nombre || perfil?.nombre_usuario || `Miembro #${m.usuario_id.slice(0, 4)}`,
+            ? c.tuNombreDefecto
+            : perfil?.nombre || perfil?.nombre_usuario || `${c.miembroPrefijo}${m.usuario_id.slice(0, 4)}`,
         }
       })
 
-      lista.sort((a, b) => (a.usuario_id === userId ? -1 : b.usuario_id === userId ? 1 : a.nombre.localeCompare(b.nombre, 'es')))
+      lista.sort((a, b) =>
+        a.usuario_id === userId ? -1 : b.usuario_id === userId ? 1 : a.nombre.localeCompare(b.nombre, idioma)
+      )
       setMiembrosClub(lista)
     },
-    [supabase, userId]
+    [supabase, userId, c.tuNombreDefecto, c.miembroPrefijo, idioma]
   )
 
   const cargarLibrosDelClub = useCallback(
@@ -199,7 +210,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
         return
       }
 
-      const ejemplarIds = compartidos.map((c) => c.ejemplar_id)
+      const ejemplarIds = compartidos.map((comp) => comp.ejemplar_id)
 
       const { data: ejemplaresData } = await supabase
         .from('ejemplares')
@@ -245,14 +256,14 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
           estado: ej.estado,
           propietario_id: ej.propietario_id,
           propietario_nombre: esMio
-            ? 'Tú'
-            : perfil?.nombre || perfil?.nombre_usuario || `Miembro #${ej.propietario_id.slice(0, 4)}`,
+            ? c.tuNombreDefecto
+            : perfil?.nombre || perfil?.nombre_usuario || `${c.miembroPrefijo}${ej.propietario_id.slice(0, 4)}`,
           resenas_count: resenasLibro.length,
           media_estrellas: media,
-          libros_catalogo: catalogoData?.find((c) => c.isbn === ej.isbn) || {
+          libros_catalogo: catalogoData?.find((cat) => cat.isbn === ej.isbn) || {
             isbn: ej.isbn,
             titulo: `ISBN: ${ej.isbn}`,
-            autor: 'Sin datos en catálogo',
+            autor: c.sinDatosCatalogo,
             portada_url: '',
             genero: 'Otros',
             sinopsis: null,
@@ -272,13 +283,13 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
 
         const tituloA = a.libros_catalogo?.titulo || ''
         const tituloB = b.libros_catalogo?.titulo || ''
-        return tituloA.localeCompare(tituloB, 'es', { sensitivity: 'base' })
+        return tituloA.localeCompare(tituloB, idioma, { sensitivity: 'base' })
       })
 
       setLibrosClub(combinados)
       setCargandoLibros(false)
     },
-    [supabase, userId]
+    [supabase, userId, c.tuNombreDefecto, c.miembroPrefijo, c.sinDatosCatalogo, idioma]
   )
 
   useEffect(() => {
@@ -302,7 +313,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
   ) => {
     if (miembroUserId === userId) return
     const confirmado = window.confirm(
-      `¿Expulsar a ${nombreMiembro} de este club? Sus libros dejarán de verse en el grupo.`
+      `${c.confirmarExpulsarPre} ${nombreMiembro} ${c.confirmarExpulsarPost}`
     )
     if (!confirmado) return
 
@@ -313,7 +324,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
       .eq('usuario_id', miembroUserId)
 
     if (error) {
-      alert(`No se pudo eliminar al usuario: ${error.message}`)
+      alert(`${c.errorExpulsar}: ${error.message}`)
       return
     }
 
@@ -322,7 +333,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
 
   const handleEliminarClub = async (clubId: string, nombreClub: string) => {
     const confirmado = window.confirm(
-      `¿Eliminar definitivamente el club «${nombreClub}»? Esta acción expulsará a todos los miembros y no se puede deshacer.`
+      `${c.confirmarEliminarClubPre}${nombreClub}${c.confirmarEliminarClubPost}`
     )
     if (!confirmado) return
 
@@ -333,7 +344,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
       .eq('creado_por', userId)
 
     if (error) {
-      alert(`No se pudo eliminar el club: ${error.message}`)
+      alert(`${c.errorEliminarClub}: ${error.message}`)
       return
     }
 
@@ -358,7 +369,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
       .single()
 
     if (error || !nuevoClub) {
-      alert(`Error al crear el club: ${error?.message || 'Desconocido'}`)
+      alert(`${c.errorCrearClub}: ${error?.message || c.errorDesconocido}`)
       setProcesando(false)
       return
     }
@@ -370,7 +381,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
     })
 
     if (miembroError) {
-      alert(`Club creado, pero hubo un error al añadirte como miembro: ${miembroError.message}`)
+      alert(`${c.errorAnadirMiembro}: ${miembroError.message}`)
     }
 
     setNombreNuevoClub('')
@@ -393,7 +404,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
       .maybeSingle()
 
     if (error || !clubEncontrado) {
-      alert('No existe ningún club con ese código de invitación.')
+      alert(c.noExisteCodigo)
       setProcesando(false)
       return
     }
@@ -405,7 +416,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
     })
 
     if (joinError && joinError.code !== '23505') {
-      alert(`No se pudo unir al club: ${joinError.message}`)
+      alert(`${c.errorUnirseClub}: ${joinError.message}`)
       setProcesando(false)
       return
     }
@@ -454,7 +465,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
       if (!error) {
         setDeseosIsbns((prev) => new Set(prev).add(ejemplar.isbn))
       } else {
-        alert(`No se pudo guardar en ¡Me lo apunto!: ${error.message}`)
+        alert(`${c.errorGuardarDeseo}: ${error.message}`)
       }
     }
 
@@ -482,7 +493,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
 
     if (error) {
       setSolicitandoId(null)
-      alert(`No se pudo solicitar el préstamo: ${error.message}`)
+      alert(`${c.errorSolicitarPrestamo}: ${error.message}`)
       return
     }
 
@@ -495,29 +506,29 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
     const nombreLimpio =
       miPerfil?.nombre?.trim() ||
       miPerfil?.nombre_usuario?.trim() ||
-      'Un lector de Exlibris'
+      c.lectorDefecto
 
     const nombreClub = clubActivo.nombre
     const tituloLibro = ejemplar.libros_catalogo.titulo
 
-    const origenTexto = ` dentro del club «${nombreClub}»`
-    const tituloAviso = `Nueva petición en ${nombreClub}`
+    const origenTexto = `${c.dentroDelClubPre}${nombreClub}${c.dentroDelClubPost}`
+    const tituloAviso = `${c.nuevaPeticionEn} ${nombreClub}`
     const cuerpoEmail = [
-      `${nombreLimpio} quiere leer «${tituloLibro}»${origenTexto}.`,
-      'Abre la pestaña Préstamos en Exlibris para aceptar, rechazar o escribirle y coordinar la entrega.',
+      `${nombreLimpio} ${c.quiereLeerPre}${tituloLibro}${c.quiereLeerPost}${origenTexto}.`,
+      c.emailLinea2,
     ].join('\n\n')
 
     await Promise.allSettled([
       enviarNotificacionPush({
         destinatarioId: ejemplar.propietario_id,
         titulo: tituloAviso,
-        cuerpo: `${nombreLimpio} quiere leer «${tituloLibro}»${origenTexto}`,
+        cuerpo: `${nombreLimpio} ${c.quiereLeerPre}${tituloLibro}${c.quiereLeerPost}${origenTexto}`,
         url: '/',
       }),
       enviarNotificacionEmail({
         tipo: 'usuario',
         destinatarioId: ejemplar.propietario_id,
-        asunto: `Exlibris · ${nombreLimpio} quiere leer «${tituloLibro}»`,
+        asunto: `Exlibris · ${nombreLimpio} ${c.quiereLeerPre}${tituloLibro}${c.quiereLeerPost}`,
         titulo: tituloAviso,
         cuerpo: cuerpoEmail,
         url: 'https://exlibris-app.vercel.app',
@@ -525,9 +536,10 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
     ])
 
     setSolicitandoId(null)
-    alert(`Solicitud enviada a ${ejemplar.propietario_nombre}.`)
+    alert(`${c.solicitudEnviadaA} ${ejemplar.propietario_nombre}.`)
     onSolicitado()
   }
+
   const copiarCodigo = () => {
     if (!clubActivo) return
     navigator.clipboard.writeText(clubActivo.codigo_invitacion)
@@ -540,8 +552,8 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
     const origin =
       typeof window !== 'undefined' ? window.location.origin : 'https://exlibris-app.vercel.app'
     const url = `${origin}/?unirse=${clubActivo.codigo_invitacion}`
-    const asunto = `Únete a nuestro club de lectura "${clubActivo.nombre}" en Exlibris`
-    const texto = `¡Hola! Te invito a nuestro club de lectura "${clubActivo.nombre}" en Exlibris para compartir libros entre nosotros.\n\nCódigo de invitación: ${clubActivo.codigo_invitacion}\nEntra aquí: ${url}`
+    const asunto = `${c.invitacionAsuntoPre}${clubActivo.nombre}${c.invitacionAsuntoPost}`
+    const texto = `${c.invitacionSaludoPre}${clubActivo.nombre}${c.invitacionSaludoPost} ${clubActivo.codigo_invitacion}\n${c.invitacionEntraAqui} ${url}`
     return { url, texto, asunto }
   }
 
@@ -621,9 +633,9 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
   }, [librosBaseFiltrados])
 
   const generosDisponibles = useMemo(() => {
-    const presentes = Object.keys(conteoPorGenero).sort((a, b) => a.localeCompare(b, 'es'))
+    const presentes = Object.keys(conteoPorGenero).sort((a, b) => a.localeCompare(b, idioma))
     return ['Todos', ...presentes]
-  }, [conteoPorGenero])
+  }, [conteoPorGenero, idioma])
 
   const librosFiltrados = useMemo(() => {
     if (generoFiltro === 'Todos') return librosBaseFiltrados
@@ -641,7 +653,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
   if (cargandoClubes) {
     return (
       <div className="py-12 text-center text-xs text-stone-500">
-        Cargando tus clubes de lectura...
+        {c.cargandoClubes}
       </div>
     )
   }
@@ -653,9 +665,10 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-bold text-stone-900">Mis Clubes</h1>
+          <h1 className="text-lg font-bold text-stone-900">{c.titulo}</h1>
           <p className="text-xs text-stone-500">
-            {librosClub.length} {librosClub.length === 1 ? 'libro compartido' : 'libros compartidos'}
+            {librosClub.length}{' '}
+            {librosClub.length === 1 ? c.libroCompartidoSingular : c.libroCompartidoPlural}
           </p>
         </div>
         <div className="flex gap-2">
@@ -665,7 +678,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
             className="py-2 px-3 bg-white border border-stone-300 hover:bg-stone-50 text-stone-800 font-medium rounded-xl text-xs flex items-center gap-1.5 cursor-pointer"
           >
             <KeyRound className="w-3.5 h-3.5" />
-            <span>Unirme</span>
+            <span>{c.unirse}</span>
           </button>
           <button
             type="button"
@@ -673,38 +686,38 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
             className="py-2 px-3 bg-emerald-700 hover:bg-emerald-800 text-white font-medium rounded-xl text-xs flex items-center gap-1.5 shadow-2xs cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Crear club</span>
+            <span>{c.crearClub}</span>
           </button>
         </div>
       </div>
 
       {modoFormulario === 'crear' && (
-  <form
-    onSubmit={crearClub}
-    className="bg-white p-4 rounded-2xl border border-stone-200 shadow-2xs space-y-3"
-  >
-    <label className="block text-xs font-semibold text-stone-700">
-      Nombre del nuevo club de lectura
-    </label>
-    <div className="flex gap-2">
-      <input
-        type="text"
-        value={nombreNuevoClub}
-        onChange={(e) => setNombreNuevoClub(e.target.value)}
-        placeholder="Ej. Lectores Donostia"
-        className="flex-1 px-3 py-2 bg-white border border-stone-300 rounded-xl text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-emerald-600"
-        required
-      />
-      <button
-        type="submit"
-        disabled={procesando}
-        className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-semibold cursor-pointer"
-      >
-        Crear
-      </button>
-    </div>
-  </form>
-)}
+        <form
+          onSubmit={crearClub}
+          className="bg-white p-4 rounded-2xl border border-stone-200 shadow-2xs space-y-3"
+        >
+          <label className="block text-xs font-semibold text-stone-700">
+            {c.nombreNuevoClubLabel}
+          </label>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={nombreNuevoClub}
+              onChange={(e) => setNombreNuevoClub(e.target.value)}
+              placeholder={c.nombreNuevoClubPlaceholder}
+              className="flex-1 px-3 py-2 bg-white border border-stone-300 rounded-xl text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-emerald-600"
+              required
+            />
+            <button
+              type="submit"
+              disabled={procesando}
+              className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-semibold cursor-pointer"
+            >
+              {c.crearBoton}
+            </button>
+          </div>
+        </form>
+      )}
 
       {modoFormulario === 'unirse' && (
         <form
@@ -712,14 +725,14 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
           className="bg-white p-4 rounded-2xl border border-stone-200 shadow-2xs space-y-3"
         >
           <label className="block text-xs font-semibold text-stone-700">
-            Código de invitación del club
+            {c.codigoInvitacionLabel}
           </label>
           <div className="flex gap-2">
             <input
               type="text"
               value={codigoUnirse}
               onChange={(e) => setCodigoUnirse(e.target.value.toUpperCase())}
-              placeholder="Ej. A1B2C3"
+              placeholder={c.codigoInvitacionPlaceholder}
               className="flex-1 px-3 py-2 border border-stone-300 rounded-xl text-xs uppercase font-mono focus:outline-none focus:border-emerald-600"
               required
             />
@@ -728,7 +741,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
               disabled={procesando}
               className="px-4 py-2 bg-stone-900 hover:bg-stone-800 text-white rounded-xl text-xs font-semibold cursor-pointer"
             >
-              Entrar
+              {c.entrarBoton}
             </button>
           </div>
         </form>
@@ -739,13 +752,13 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
           <div className="text-center max-w-sm mx-auto space-y-2">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
               <Users className="w-3.5 h-3.5" />
-              <span>Vista previa de un club</span>
+              <span>{c.sinClubesBadge}</span>
             </span>
             <h2 className="font-bold text-stone-900 text-base">
-              Comparte estantería con tu grupo
+              {c.sinClubesTitulo}
             </h2>
             <p className="text-xs text-stone-500 leading-relaxed">
-              Crea un club privado para tus amigos, familia o compañeros y pide prestados sus libros con un toque.
+              {c.sinClubesDesc}
             </p>
           </div>
 
@@ -753,19 +766,19 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
             {[
               {
                 titulo: 'El infinito en un junco',
-                dueno: 'De Ane',
+                dueno: `${c.ejemploDuenoPrefijo} Ane`,
                 nota: '4.9',
                 color: 'from-stone-800 to-stone-950',
               },
               {
                 titulo: 'Cien años de soledad',
-                dueno: 'De Mikel',
+                dueno: `${c.ejemploDuenoPrefijo} Mikel`,
                 nota: '4.8',
                 color: 'from-emerald-900 to-stone-950',
               },
               {
                 titulo: 'Dune',
-                dueno: 'De Jabi',
+                dueno: `${c.ejemploDuenoPrefijo} Jabi`,
                 nota: '4.7',
                 color: 'from-amber-900 to-stone-950',
               },
@@ -779,7 +792,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
                 >
                   <div className="flex items-center justify-between gap-1">
                     <span className="text-[9px] font-bold uppercase tracking-wider bg-white/20 px-1.5 py-0.5 rounded">
-                      Ejemplo
+                      {c.ejemploBadge}
                     </span>
                     <span className="w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-white/80" />
                   </div>
@@ -798,7 +811,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
                   </p>
                   <p className="text-[9px] text-stone-500 truncate">{ejemplo.dueno}</p>
                   <div className="py-1 bg-emerald-700/90 text-white rounded-md text-[9px] font-semibold text-center">
-                    Pedir
+                    {c.ejemploPedir}
                   </div>
                 </div>
               </div>
@@ -812,7 +825,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
               className="py-2.5 px-4 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 shadow-2xs transition cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>Crear mi primer club</span>
+              <span>{c.crearPrimerClub}</span>
             </button>
             <button
               type="button"
@@ -820,7 +833,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
               className="py-2.5 px-4 bg-white border border-stone-300 hover:bg-stone-50 text-stone-800 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 transition cursor-pointer"
             >
               <KeyRound className="w-4 h-4" />
-              <span>Tengo un código</span>
+              <span>{c.tengoCodigo}</span>
             </button>
           </div>
         </div>
@@ -850,7 +863,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
                   type="button"
                   onClick={() => setMostrarMiembros((prev) => !prev)}
                   className="px-2.5 py-1.5 bg-white border border-stone-200 rounded-xl text-[11px] font-medium text-stone-700 hover:bg-stone-50 flex items-center gap-1 cursor-pointer"
-                  title="Ver miembros del club"
+                  title={c.verMiembrosTitle}
                 >
                   <Users className="w-3.5 h-3.5 text-stone-500" />
                   <span>{miembrosClub.length}</span>
@@ -860,9 +873,9 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
                   type="button"
                   onClick={copiarCodigo}
                   className="px-2.5 py-1.5 bg-emerald-50/90 border border-emerald-200 rounded-xl text-[11px] font-medium text-emerald-900 hover:bg-emerald-100 flex items-center gap-1.5 cursor-pointer"
-                  title="Copiar código de invitación"
+                  title={c.copiarCodigoTitle}
                 >
-                  <span className="text-emerald-700">Código:</span>
+                  <span className="text-emerald-700">{c.codigoPrefijo}</span>
                   <strong className="font-mono tracking-wider">
                     {clubActivo.codigo_invitacion}
                   </strong>
@@ -877,17 +890,17 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
                   type="button"
                   onClick={compartirClubNativo}
                   className="px-3 py-1.5 bg-stone-900 hover:bg-stone-800 text-white rounded-xl text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer shadow-2xs transition"
-                  title="Compartir invitación del club"
+                  title={c.compartirTitle}
                 >
                   <Share2 className="w-3.5 h-3.5" />
-                  <span>Compartir</span>
+                  <span>{c.compartirBoton}</span>
                 </button>
 
                 {menuCompartirAbierto && (
                   <div className="absolute right-0 top-full mt-2 w-56 bg-white border border-stone-200 rounded-2xl shadow-lg p-1.5 z-30 space-y-0.5">
                     <div className="flex items-center justify-between px-2.5 py-1.5 border-b border-stone-100">
                       <span className="text-[11px] font-bold text-stone-800">
-                        Invitar al club
+                        {c.invitarTitulo}
                       </span>
                       <button
                         type="button"
@@ -906,7 +919,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
                       className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-stone-700 hover:bg-emerald-50 hover:text-emerald-900 transition"
                     >
                       <MessageSquare className="w-4 h-4 text-emerald-600" />
-                      <span>WhatsApp</span>
+                      <span>{c.whatsapp}</span>
                     </a>
 
                     <a
@@ -915,29 +928,29 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
                       className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-stone-700 hover:bg-stone-100 transition"
                     >
                       <Mail className="w-4 h-4 text-sky-600" />
-                      <span>Correo electrónico</span>
+                      <span>{c.correo}</span>
                     </a>
 
                     <a
-                      href={`https://t.me/share/url?url=${encodeURIComponent(datosCompartir.url)}&text=${encodeURIComponent(`Únete a "${clubActivo.nombre}" en Exlibris · Código: ${clubActivo.codigo_invitacion}`)}`}
+                      href={`https://t.me/share/url?url=${encodeURIComponent(datosCompartir.url)}&text=${encodeURIComponent(`${c.telegramTextoPre}${clubActivo.nombre}${c.telegramTextoMedio} ${clubActivo.codigo_invitacion}`)}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={() => setMenuCompartirAbierto(false)}
                       className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-stone-700 hover:bg-stone-100 transition"
                     >
                       <Send className="w-4 h-4 text-sky-500" />
-                      <span>Telegram</span>
+                      <span>{c.telegram}</span>
                     </a>
 
                     <a
-                      href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(`¡Compartimos estantería en "${clubActivo.nombre}" en Exlibris! Código: ${clubActivo.codigo_invitacion} ${datosCompartir.url}`)}`}
+                      href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(`${c.xTextoPre}${clubActivo.nombre}${c.xTextoMedio} ${clubActivo.codigo_invitacion} ${datosCompartir.url}`)}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={() => setMenuCompartirAbierto(false)}
                       className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-stone-700 hover:bg-stone-100 transition"
                     >
                       <Share2 className="w-4 h-4 text-stone-700" />
-                      <span>X / Redes sociales</span>
+                      <span>{c.xRedes}</span>
                     </a>
 
                     <button
@@ -949,13 +962,13 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
                         <>
                           <Check className="w-4 h-4 text-emerald-600" />
                           <span className="text-emerald-700 font-semibold">
-                            ¡Invitación copiada!
+                            {c.invitacionCopiada}
                           </span>
                         </>
                       ) : (
                         <>
                           <Copy className="w-4 h-4 text-stone-500" />
-                          <span>Copiar mensaje y enlace</span>
+                          <span>{c.copiarMensajeEnlace}</span>
                         </>
                       )}
                     </button>
@@ -969,7 +982,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
             <div className="bg-white border border-stone-200 rounded-2xl p-3.5 space-y-2.5 shadow-2xs">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-stone-800">
-                  Miembros de {clubActivo.nombre} ({miembrosClub.length})
+                  {c.miembrosTituloPrefijo} {clubActivo.nombre} ({miembrosClub.length})
                 </span>
                 <button
                   type="button"
@@ -989,7 +1002,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
                       <span className="font-medium text-stone-800 truncate">{m.nombre}</span>
                       {m.usuario_id === clubActivo.creado_por && (
                         <span className="text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 px-1.5 py-0.5 rounded-md">
-                          Creador
+                          {c.creadorBadge}
                         </span>
                       )}
                     </div>
@@ -999,11 +1012,11 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
                         onClick={() =>
                           handleExpulsarMiembro(clubActivo.id, m.usuario_id, m.nombre)
                         }
-                        title="Expulsar del club"
+                        title={c.expulsarTitle}
                         className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-red-600 hover:bg-red-50 rounded-lg transition cursor-pointer"
                       >
                         <UserMinus className="w-3.5 h-3.5" />
-                        <span>Expulsar</span>
+                        <span>{c.expulsarBoton}</span>
                       </button>
                     )}
                   </div>
@@ -1021,7 +1034,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
                     type="text"
                     value={busqueda}
                     onChange={(e) => setBusqueda(e.target.value)}
-                    placeholder="Buscar por título, autor o miembro..."
+                    placeholder={c.buscarPlaceholder}
                     className="w-full pl-9 pr-8 py-2 bg-white border border-stone-200 rounded-xl text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-emerald-600"
                   />
                   {busqueda && (
@@ -1044,7 +1057,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
                         ? 'bg-emerald-700 text-white'
                         : 'text-stone-500 hover:text-stone-800'
                     }`}
-                    title="Vista cuadrícula de portadas"
+                    title={c.vistaGridTitle}
                   >
                     <LayoutGrid className="w-4 h-4" />
                   </button>
@@ -1056,7 +1069,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
                         ? 'bg-emerald-700 text-white'
                         : 'text-stone-500 hover:text-stone-800'
                     }`}
-                    title="Vista lista detallada"
+                    title={c.vistaListaTitle}
                   >
                     <List className="w-4 h-4" />
                   </button>
@@ -1067,11 +1080,11 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
                 <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
                   {(
                     [
-                      { id: 'todos', label: `Todos (${librosClub.length})` },
-                      { id: 'ajenos', label: `De amigos (${contadoresAlcance.ajenos})` },
+                      { id: 'todos', label: `${c.filtroTodos} (${librosClub.length})` },
+                      { id: 'ajenos', label: `${c.filtroAmigos} (${contadoresAlcance.ajenos})` },
                       {
                         id: 'disponibles',
-                        label: `Disponibles (${contadoresAlcance.disponibles})`,
+                        label: `${c.filtroDisponibles} (${contadoresAlcance.disponibles})`,
                       },
                     ] as const
                   ).map((f) => (
@@ -1109,7 +1122,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
                           }`}
                         >
                           {gen !== 'Todos' && <Tag className="w-2.5 h-2.5 opacity-75" />}
-                          <span>{gen}</span>
+                          <span>{gen === 'Todos' ? c.generoTodos : traducirGenero(gen)}</span>
                           <span
                             className={`text-[10px] px-1 rounded-full ${
                               generoFiltro === gen
@@ -1130,16 +1143,16 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
 
           {cargandoLibros ? (
             <div className="py-10 text-center text-xs text-stone-500">
-              Cargando biblioteca del club...
+              {c.cargandoBiblioteca}
             </div>
           ) : librosClub.length === 0 ? (
             <div className="bg-white border border-stone-200 rounded-2xl p-8 text-center text-xs text-stone-500">
-              Aún no hay libros compartidos en este club. Abre cualquier libro de tu Estantería para activarlo aquí.
+              {c.sinLibrosClub}
             </div>
           ) : librosFiltrados.length === 0 ? (
             <div className="bg-white border border-stone-200 rounded-2xl p-8 text-center">
               <p className="text-xs font-semibold text-stone-700">
-                No hay libros que coincidan con este filtro dentro del club
+                {c.sinResultadosFiltro}
               </p>
               <button
                 type="button"
@@ -1150,7 +1163,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
                 }}
                 className="mt-3 px-3 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-lg text-xs font-medium cursor-pointer"
               >
-                Limpiar filtros
+                {c.limpiarFiltros}
               </button>
             </div>
           ) : vistaClub === 'grid' ? (
@@ -1181,7 +1194,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
 
                       {item.estado === 'disponible' ? (
                         <span
-                          title="Disponible"
+                          title={c.estadoDisponibleTitle}
                           className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white shadow-2xs"
                         />
                       ) : (
@@ -1192,7 +1205,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
                               : 'bg-amber-500/95 text-white'
                           }`}
                         >
-                          {item.estado === 'prestado' ? 'Prestado' : 'No disp.'}
+                          {item.estado === 'prestado' ? c.estadoPrestado : c.estadoNoDispCorto}
                         </span>
                       )}
 
@@ -1211,10 +1224,11 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
                         </h3>
                         <p className="text-[10px] text-stone-500 mt-0.5 truncate">
                           {esMio ? (
-                            <span className="text-stone-400">Tuyo</span>
+                            <span className="text-stone-400">{c.tuyo}</span>
                           ) : (
                             <>
-                              De <strong className="text-stone-700">{item.propietario_nombre}</strong>
+                              {c.dePrefijo}{' '}
+                              <strong className="text-stone-700">{item.propietario_nombre}</strong>
                             </>
                           )}
                         </p>
@@ -1233,11 +1247,11 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
                               className="flex-1 py-1 px-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-[10px] font-semibold flex items-center justify-center gap-1 transition cursor-pointer"
                             >
                               <Send className="w-2.5 h-2.5" />
-                              <span>{solicitandoId === item.id ? 'Pidiendo...' : 'Pedir'}</span>
+                              <span>{solicitandoId === item.id ? c.pidiendo : c.pedir}</span>
                             </button>
                           ) : (
                             <span className="flex-1 text-[10px] text-stone-400 truncate">
-                              En préstamo
+                              {c.enPrestamo}
                             </span>
                           )}
 
@@ -1250,8 +1264,8 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
                             disabled={guardandoDeseoId === item.id}
                             title={
                               deseosIsbns.has(item.isbn)
-                                ? 'Quitar de mi lista ¡Me lo apunto!'
-                                : 'Guardar en mi lista ¡Me lo apunto!'
+                                ? c.quitarDeseoTitle
+                                : c.guardarDeseoTitle
                             }
                             className={`p-1.5 rounded-lg border transition cursor-pointer shrink-0 ${
                               deseosIsbns.has(item.isbn)
@@ -1305,10 +1319,10 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
                           }`}
                         >
                           {item.estado === 'disponible'
-                            ? 'Disponible'
+                            ? c.estadoDisponible
                             : item.estado === 'prestado'
-                            ? 'Prestado'
-                            : 'No disponible'}
+                            ? c.estadoPrestado
+                            : c.estadoNoDisponible}
                         </span>
                       </div>
 
@@ -1319,11 +1333,12 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
                       <div className="flex items-center justify-between gap-2 mt-1.5">
                         <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                           <span className="text-[10px] text-stone-500">
-                            De: <strong className="text-stone-700">{item.propietario_nombre}</strong>
+                            {c.deConDosPuntos}{' '}
+                            <strong className="text-stone-700">{item.propietario_nombre}</strong>
                           </span>
                           {item.libros_catalogo?.genero && (
                             <span className="text-[10px] font-medium bg-stone-100 text-stone-600 px-2 py-0.5 rounded-md truncate">
-                              {item.libros_catalogo.genero}
+                              {traducirGenero(item.libros_catalogo.genero)}
                             </span>
                           )}
                           {item.media_estrellas && (
@@ -1347,7 +1362,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
                                 className="py-1 px-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-[10px] font-semibold flex items-center gap-1 transition cursor-pointer"
                               >
                                 <Send className="w-2.5 h-2.5" />
-                                <span>{solicitandoId === item.id ? 'Pidiendo...' : 'Pedir'}</span>
+                                <span>{solicitandoId === item.id ? c.pidiendo : c.pedir}</span>
                               </button>
                             )}
 
@@ -1360,8 +1375,8 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
                               disabled={guardandoDeseoId === item.id}
                               title={
                                 deseosIsbns.has(item.isbn)
-                                  ? 'Quitar de mi lista ¡Me lo apunto!'
-                                  : 'Guardar en mi lista ¡Me lo apunto!'
+                                  ? c.quitarDeseoTitle
+                                  : c.guardarDeseoTitle
                               }
                               className={`p-1.5 rounded-lg border transition cursor-pointer ${
                                 deseosIsbns.has(item.isbn)
@@ -1379,7 +1394,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
                         ) : (
                           <span className="shrink-0 text-[10px] text-emerald-700 font-medium flex items-center gap-0.5">
                             <MessageSquare className="w-3 h-3" />
-                            <span>Ficha</span>
+                            <span>{c.ficha}</span>
                           </span>
                         )}
                       </div>
@@ -1398,7 +1413,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 border border-red-200 rounded-xl transition cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Eliminar club</span>
+                <span>{c.eliminarClub}</span>
               </button>
             </div>
           )}

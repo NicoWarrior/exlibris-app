@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
+import type { User } from '@supabase/supabase-js'
 import { createClient } from '@/utils/supabase/client'
 import { activarNotificacionesPush, enviarNotificacionPush } from '@/utils/notificaciones'
 import { useIdioma } from '@/context/IdiomaContext'
@@ -67,7 +68,8 @@ interface LibroDeseo {
 }
 
 export default function Home() {
-  const { t } = useIdioma()
+  const { t, idioma } = useIdioma()
+  const locale = idioma === 'eu' ? 'eu-ES' : 'es-ES'
 
   const etiquetasPantalla: Record<'estanteria' | 'clubes' | 'barrio' | 'prestamos', string> = {
     estanteria: t.nav.estanteria,
@@ -76,7 +78,7 @@ export default function Home() {
     prestamos: t.nav.prestamos,
   }
 
-  const [user, setUser] = useState<any>(null)
+  const [user, setUser] = useState<User | null>(null)
   const [aliasUsuario, setAliasUsuario] = useState<string>('')
   const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState<'estanteria' | 'clubes' | 'barrio' | 'prestamos'>('estanteria')
@@ -110,17 +112,20 @@ export default function Home() {
   const supabase = useMemo(() => createClient(), [])
   const [verGuiaManual, setVerGuiaManual] = useState(false)
 
-  const traducirGenero = (genero?: string | null) => {
-    if (!genero) return t.generos.Otros || 'Otros'
-    return t.generos[genero] || genero
-  }
+  const traducirGenero = useCallback(
+    (genero?: string | null) => {
+      if (!genero) return t.generos.Otros || 'Otros'
+      return t.generos[genero] || genero
+    },
+    [t.generos]
+  )
 
   const sincronizarPerfilInicial = useCallback(
-    async (authUser: any) => {
+    async (authUser: User) => {
       const nombrePorDefecto =
-        authUser.user_metadata?.full_name ||
+        (typeof authUser.user_metadata?.full_name === 'string' && authUser.user_metadata.full_name) ||
         authUser.email?.split('@')[0] ||
-        'Lector'
+        t.common.lectorFallback
 
       const { data: perfilExistente } = await supabase
         .from('perfiles')
@@ -140,7 +145,7 @@ export default function Home() {
         })
       }
     },
-    [supabase]
+    [supabase, t.common.lectorFallback]
   )
 
   const cargarDatos = useCallback(
@@ -176,7 +181,7 @@ export default function Home() {
               },
             }))
             .sort((a, b) =>
-              a.libros_catalogo.titulo.localeCompare(b.libros_catalogo.titulo, 'es', {
+              a.libros_catalogo.titulo.localeCompare(b.libros_catalogo.titulo, locale, {
                 sensitivity: 'base',
               })
             )
@@ -244,7 +249,7 @@ export default function Home() {
         setListaDeseos([])
       }
     },
-    [supabase, t.estanteria.sinDatosCatalogo]
+    [supabase, t.estanteria.sinDatosCatalogo, locale]
   )
 
   const eliminarDeseo = async (deseoId: string) => {
@@ -284,7 +289,9 @@ export default function Home() {
     })
 
     await cargarDatos(user.id)
-    alert(`${t.estanteria.solicitudEnviadaA} ${deseo.propietario_nombre || t.estanteria.suPropietario}.`)
+    alert(
+      `${t.estanteria.solicitudEnviadaA} ${deseo.propietario_nombre || t.estanteria.suPropietario}.`
+    )
   }
 
   useEffect(() => {
@@ -294,17 +301,17 @@ export default function Home() {
 
     const getUser = async () => {
       const {
-        data: { user },
+        data: { user: authUser },
       } = await supabase.auth.getUser()
-      setUser(user)
-      if (user) {
-        await Promise.all([sincronizarPerfilInicial(user), cargarDatos(user.id)])
+      setUser(authUser)
+      if (authUser) {
+        await Promise.all([sincronizarPerfilInicial(authUser), cargarDatos(authUser.id)])
         if (
           typeof window !== 'undefined' &&
           'Notification' in window &&
           Notification.permission === 'granted'
         ) {
-          activarNotificacionesPush(user.id).catch(() => {})
+          activarNotificacionesPush(authUser.id).catch(() => {})
         }
       }
       setLoading(false)
@@ -347,8 +354,8 @@ export default function Home() {
         unicos.add(item.libros_catalogo.genero)
       }
     })
-    return ['Todos', ...Array.from(unicos).sort((a, b) => a.localeCompare(b, 'es'))]
-  }, [misLibros])
+    return ['Todos', ...Array.from(unicos).sort((a, b) => a.localeCompare(b, locale))]
+  }, [misLibros, locale])
 
   const librosFiltrados = useMemo(() => {
     const q = busquedaEstanteria.trim().toLowerCase()
@@ -404,7 +411,7 @@ export default function Home() {
     setLibroSeleccionado({
       ejemplarId: item.id,
       estado: item.estado,
-      propietarioNombre: aliasUsuario || 'Tú',
+      propietarioNombre: aliasUsuario || t.libroModal.tuNombre,
       esPropio: true,
       isbn: item.libros_catalogo.isbn,
       titulo: item.libros_catalogo.titulo,
@@ -1041,7 +1048,7 @@ export default function Home() {
         abierto={showFeedback}
         onClose={() => setShowFeedback(false)}
         userId={user.id}
-        nombreUsuario={aliasUsuario || user.email || 'Usuario'}
+        nombreUsuario={aliasUsuario || user.email || t.common.usuarioFallback}
         pantallaActual={etiquetasPantalla[tab]}
       />
 
