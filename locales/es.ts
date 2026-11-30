@@ -764,6 +764,13 @@ export const es = {
     s5Link: 'Política de Privacidad',
     s5Post: '.',
   },
+  menuOpcionesTitle: {'Más opciones',
+    verTour: 'Ver guía de inicio',
+    notificacionesActivadasLabel: 'Notificaciones activas',
+    activarNotificacionesLabel: 'Activar notificaciones',
+    activandoNotificacionesLabel: 'Activando avisos...',
+  }
+
   
 }
 

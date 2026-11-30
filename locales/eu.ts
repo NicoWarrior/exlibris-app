@@ -13,6 +13,11 @@ export const eu: Diccionario = {
     idiomaLabel: 'Hizkuntza',
     usuarioFallback: 'Erabiltzailea',
     lectorFallback: 'Irakurlea',
+    menuOpcionesTitle: 'Aukera gehiago',
+    verTour: 'Hasierako gida ikusi',
+    notificacionesActivadasLabel: 'Jakinarazpenak aktibatuta',
+    activarNotificacionesLabel: 'Jakinarazpenak aktibatu',
+    activandoNotificacionesLabel: 'Abisuak aktibatzen...',
   },
   login: {
     subtitulo:
