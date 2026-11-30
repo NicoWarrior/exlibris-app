@@ -20,13 +20,12 @@ export const eu: Diccionario = {
     activandoNotificacionesLabel: 'Abisuak aktibatzen...',
   },
   login: {
-    subtitulo:
-      'Zure apalategi digital partekatua. Eskaneatu zure liburu fisikoak, batu irakurketa-klubetara eta utzi aleak lagunei edo bizilagunei.',
     continuarGoogle: 'Jarraitu Google-rekin',
     aceptoPre: 'Jarraituz gero, gure ',
     terminosLink: 'Erabilera Baldintzak eta Pribatutasun Politika',
     aceptoPost: ' onartzen dituzu.',
-    subtitulo: 'Zure apalategi bizia: bildu zure liburuak, mailegatu lagun edo bizilagunei eta partekatu irakurketak zure klubean.',
+    subtitulo:
+      'Zure apalategi bizia: bildu zure liburuak, mailegatu lagun edo bizilagunei eta partekatu irakurketak zure klubean.',
   },
   nav: {
     estanteria: 'Apalategia',
