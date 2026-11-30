@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { BookOpen } from 'lucide-react'
-import { createClient } from '@/utils/supabase/client'
 
 interface PortadaLibroProps {
   src?: string | null
@@ -27,9 +26,8 @@ interface GoogleBookVolumeItem {
   }
 }
 
-const CACHE_KEY = 'exlibris_portadas_cache_v4'
+const CACHE_KEY = 'exlibris_portadas_cache_v6'
 const memoriaCache = new Map<string, string>()
-const isbnsActualizadosEnDb = new Set<string>()
 let colaFetch: Promise<void> = Promise.resolve()
 
 function normalizarIsbn(isbn?: string): string {
@@ -134,35 +132,22 @@ export default function PortadaLibro({
   onImagenRota,
 }: PortadaLibroProps) {
   const isbnNorm = normalizarIsbn(isbn)
+  const srcLimpio = limpiarUrl(src)
   const isbnActualRef = useRef<string>(isbnNorm)
   isbnActualRef.current = isbnNorm
 
   const [urlActiva, setUrlActiva] = useState<string>(() => {
-    return leerCacheLocal(isbnNorm) || limpiarUrl(src)
+    return srcLimpio || leerCacheLocal(isbnNorm) || ''
   })
   const [intentadoFallback, setIntentadoFallback] = useState(false)
   const [errorFinal, setErrorFinal] = useState(false)
 
   useEffect(() => {
-    const inicial = leerCacheLocal(isbnNorm) || limpiarUrl(src)
+    const inicial = srcLimpio || leerCacheLocal(isbnNorm) || ''
     setUrlActiva(inicial)
     setIntentadoFallback(false)
     setErrorFinal(false)
-  }, [src, isbnNorm])
-
-  const persistirEnCatalogo = async (isbnLibro: string, nuevaUrl: string) => {
-    if (isbnLibro.length < 10 || isbnsActualizadosEnDb.has(isbnLibro)) return
-    isbnsActualizadosEnDb.add(isbnLibro)
-    try {
-      const supabase = createClient()
-      await supabase
-        .from('libros_catalogo')
-        .update({ portada_url: nuevaUrl })
-        .eq('isbn', isbnLibro)
-    } catch {
-      // Si RLS bloquea el update, queda cacheado en localStorage
-    }
-  }
+  }, [srcLimpio, isbnNorm])
 
   const manejarError = async () => {
     const isbnAlDisparar = isbnNorm
@@ -173,7 +158,6 @@ export default function PortadaLibro({
 
       if (urlRecuperada && urlRecuperada !== urlActiva) {
         setUrlActiva(urlRecuperada)
-        persistirEnCatalogo(isbnAlDisparar, urlRecuperada)
         return
       }
     }
@@ -188,10 +172,6 @@ export default function PortadaLibro({
     const img = e.currentTarget
     if (img.naturalWidth <= 1 || img.naturalHeight <= 1) {
       manejarError()
-      return
-    }
-    if (isbnNorm.length >= 10 && urlActiva && urlActiva !== limpiarUrl(src)) {
-      guardarCacheLocal(isbnNorm, urlActiva)
     }
   }
 
@@ -212,6 +192,7 @@ export default function PortadaLibro({
 
   return (
     <img
+      key={`${isbnNorm}-${urlActiva}`}
       src={urlActiva}
       alt={alt}
       className={className}
