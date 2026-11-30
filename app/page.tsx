@@ -24,10 +24,12 @@ import {
   BellRing,
   Bookmark,
   BookOpen,
+  Compass,
   LayoutGrid,
   List,
   LogOut,
   MapPin,
+  Menu,
   MessageSquarePlus,
   Plus,
   ScanBarcode,
@@ -68,6 +70,17 @@ interface LibroDeseo {
 }
 
 export default function Home() {
+  const [menuAbierto, setMenuAbierto] = useState(false)
+
+  useEffect(() => {
+    if (!menuAbierto) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuAbierto(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [menuAbierto])
+
   const { t, idioma } = useIdioma()
   const locale = idioma === 'eu' ? 'eu-ES' : 'es-ES'
 
@@ -468,8 +481,8 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-stone-50 pb-24">
-      <header className="bg-white border-b border-stone-200 sticky top-0 z-10">
-        <div className="max-w-3xl mx-auto px-3 sm:px-4 h-14 flex items-center justify-between gap-2">
+      <header className="bg-white border-b border-stone-200 sticky top-0 z-20">
+        <div className="max-w-3xl mx-auto px-3 sm:px-4 h-14 flex items-center justify-between gap-2 relative">
           <div className="flex items-center gap-2 font-bold text-stone-900 text-base sm:text-lg min-w-0">
             <img
               src="/logo.png"
@@ -479,53 +492,119 @@ export default function Home() {
             <span className="truncate">Exlibris</span>
           </div>
 
-          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-            <SelectorIdioma />
-
-            <button
-              type="button"
-              onClick={() => setShowFeedback(true)}
-              className="p-2 rounded-lg border border-stone-200/80 text-stone-600 hover:text-emerald-700 hover:bg-emerald-50/70 hover:border-emerald-200 transition cursor-pointer"
-              title={t.common.feedbackTitle}
-            >
-              <MessageSquarePlus className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={handleActivarNotificaciones}
-              disabled={activandoPush}
-              className={`p-2 rounded-lg border transition cursor-pointer ${
-                pushActivo
-                  ? 'text-emerald-700 bg-emerald-50/70 border-emerald-200'
-                  : 'text-amber-700 bg-amber-50 border-amber-200 hover:bg-amber-100'
-              }`}
-              title={pushActivo ? t.common.notificacionesOn : t.common.notificacionesOff}
-            >
-              {pushActivo ? <BellRing className="w-4 h-4" /> : <Bell className="w-4 h-4" />}
-            </button>
-
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               data-tour="tour-perfil"
-              onClick={() => setShowPerfil(true)}
-              className="px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium text-stone-700 hover:bg-stone-100 border border-stone-200/80 flex items-center gap-1.5 cursor-pointer"
+              onClick={() => {
+                setMenuAbierto(false)
+                setShowPerfil(true)
+              }}
+              className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-stone-700 hover:bg-stone-100 border border-stone-200/80 flex items-center gap-1.5 cursor-pointer"
               title={t.common.editarPerfilTitle}
             >
               <UserCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
-              <span className="max-w-[72px] sm:max-w-[105px] truncate">
+              <span className="max-w-[110px] sm:max-w-[150px] truncate">
                 {aliasUsuario || t.common.miPerfil}
               </span>
             </button>
 
             <button
-              onClick={handleLogout}
-              className="p-2 text-stone-500 hover:text-stone-800 rounded-lg hover:bg-stone-100 cursor-pointer"
-              title={t.common.cerrarSesion}
+              type="button"
+              onClick={() => setMenuAbierto((prev) => !prev)}
+              aria-expanded={menuAbierto}
+              aria-label={t.common.menuOpcionesTitle}
+              title={t.common.menuOpcionesTitle}
+              className={`p-2 rounded-lg border transition cursor-pointer ${
+                menuAbierto
+                  ? 'bg-stone-900 text-white border-stone-900'
+                  : 'text-stone-700 bg-white hover:bg-stone-100 border-stone-200/80'
+              }`}
             >
-              <LogOut className="w-4 h-4" />
+              {menuAbierto ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
           </div>
+
+          {menuAbierto && (
+            <>
+              <div
+                className="fixed inset-0 z-20"
+                onClick={() => setMenuAbierto(false)}
+                aria-hidden="true"
+              />
+              <div className="absolute right-3 sm:right-4 top-16 w-72 bg-white border border-stone-200 rounded-2xl shadow-xl p-2 z-30 space-y-1">
+                <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-stone-50">
+                  <span className="text-xs font-medium text-stone-600">
+                    {t.common.idiomaLabel}
+                  </span>
+                  <SelectorIdioma />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuAbierto(false)
+                    setVerGuiaManual(true)
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl text-left text-xs font-medium text-stone-700 hover:bg-stone-100 flex items-center gap-2.5 cursor-pointer transition"
+                >
+                  <Compass className="w-4 h-4 text-emerald-700 shrink-0" />
+                  <span>{t.common.verTour}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await handleActivarNotificaciones()
+                    setMenuAbierto(false)
+                  }}
+                  disabled={activandoPush}
+                  className="w-full px-3 py-2.5 rounded-xl text-left text-xs font-medium text-stone-700 hover:bg-stone-100 flex items-center justify-between gap-2 cursor-pointer transition disabled:opacity-50"
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    {pushActivo ? (
+                      <BellRing className="w-4 h-4 text-emerald-700 shrink-0" />
+                    ) : (
+                      <Bell className="w-4 h-4 text-amber-600 shrink-0" />
+                    )}
+                    <span className="truncate">
+                      {activandoPush
+                        ? t.common.activandoNotificacionesLabel
+                        : pushActivo
+                        ? t.common.notificacionesActivadasLabel
+                        : t.common.activarNotificacionesLabel}
+                    </span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuAbierto(false)
+                    setShowFeedback(true)
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl text-left text-xs font-medium text-stone-700 hover:bg-stone-100 flex items-center gap-2.5 cursor-pointer transition"
+                >
+                  <MessageSquarePlus className="w-4 h-4 text-stone-500 shrink-0" />
+                  <span className="truncate">{t.common.feedbackTitle}</span>
+                </button>
+
+                <div className="border-t border-stone-100 pt-1 mt-1">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setMenuAbierto(false)
+                      await handleLogout()
+                    }}
+                    className="w-full px-3 py-2.5 rounded-xl text-left text-xs font-medium text-red-600 hover:bg-red-50 flex items-center gap-2.5 cursor-pointer transition"
+                  >
+                    <LogOut className="w-4 h-4 shrink-0" />
+                    <span>{t.common.cerrarSesion}</span>
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </header>
 
