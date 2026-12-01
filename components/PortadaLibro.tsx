@@ -26,8 +26,14 @@ interface GoogleBookVolumeItem {
   }
 }
 
-const CACHE_KEY = 'exlibris_portadas_cache_v6'
-const memoriaCache = new Map<string, string>()
+interface EntradaCache {
+  url?: string
+  sinPortadaHasta?: number
+}
+
+const CACHE_KEY = 'exlibris_portadas_cache_v7'
+const TTL_SIN_PORTADA_MS = 24 * 60 * 60 * 1000
+const memoriaCache = new Map<string, EntradaCache>()
 let colaFetch: Promise<void> = Promise.resolve()
 
 function normalizarIsbn(isbn?: string): string {
@@ -35,36 +41,55 @@ function normalizarIsbn(isbn?: string): string {
   return isbn.replace(/[^0-9X]/gi, '').toUpperCase()
 }
 
-function leerCacheLocal(isbn: string): string | null {
-  if (isbn.length < 10) return null
-  if (memoriaCache.has(isbn)) return memoriaCache.get(isbn) || null
-  if (typeof window === 'undefined') return null
+function cargarMapaStorage(): Record<string, EntradaCache> {
+  if (typeof window === 'undefined') return {}
   try {
     const raw = window.localStorage.getItem(CACHE_KEY)
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as Record<string, string>
-    if (parsed[isbn]) {
-      memoriaCache.set(isbn, parsed[isbn])
-      return parsed[isbn]
-    }
+    if (!raw) return {}
+    return JSON.parse(raw) as Record<string, EntradaCache>
   } catch {
-    // Ignorar errores de almacenamiento
+    return {}
   }
-  return null
 }
 
-function guardarCacheLocal(isbn: string, url: string) {
-  if (isbn.length < 10 || !url) return
-  memoriaCache.set(isbn, url)
+function guardarEntradaCache(isbn: string, entrada: EntradaCache) {
+  if (isbn.length < 10) return
+  memoriaCache.set(isbn, entrada)
   if (typeof window === 'undefined') return
   try {
-    const raw = window.localStorage.getItem(CACHE_KEY)
-    const parsed = raw ? (JSON.parse(raw) as Record<string, string>) : {}
-    parsed[isbn] = url
-    window.localStorage.setItem(CACHE_KEY, JSON.stringify(parsed))
+    const actual = cargarMapaStorage()
+    actual[isbn] = entrada
+    window.localStorage.setItem(CACHE_KEY, JSON.stringify(actual))
   } catch {
     // Ignorar errores de cuota
   }
+}
+
+function leerCacheLocal(isbn: string): { url?: string; bloqueadoSinPortada: boolean } {
+  if (isbn.length < 10) return { bloqueadoSinPortada: false }
+
+  const ahora = Date.now()
+  let entrada = memoriaCache.get(isbn)
+
+  if (!entrada) {
+    const mapa = cargarMapaStorage()
+    if (mapa[isbn]) {
+      entrada = mapa[isbn]
+      memoriaCache.set(isbn, entrada)
+    }
+  }
+
+  if (!entrada) return { bloqueadoSinPortada: false }
+
+  if (entrada.url) {
+    return { url: entrada.url, bloqueadoSinPortada: false }
+  }
+
+  if (entrada.sinPortadaHasta && entrada.sinPortadaHasta > ahora) {
+    return { bloqueadoSinPortada: true }
+  }
+
+  return { bloqueadoSinPortada: false }
 }
 
 function limpiarUrl(url?: string | null): string {
@@ -72,17 +97,42 @@ function limpiarUrl(url?: string | null): string {
   return url.trim().replace(/^http:\/\//i, 'https://').replace('&edge=curl', '')
 }
 
+function extraerPortadaGoogle(items: GoogleBookVolumeItem[] = [], isbn: string): string | null {
+  const exacto = items.find((item) => {
+    const ids = item?.volumeInfo?.industryIdentifiers || []
+    return ids.some((idObj) => normalizarIsbn(idObj?.identifier) === isbn)
+  })
+
+  const candidato =
+    exacto ||
+    items.find(
+      (item) => item?.volumeInfo?.imageLinks?.thumbnail || item?.volumeInfo?.imageLinks?.smallThumbnail
+    )
+
+  const thumb =
+    candidato?.volumeInfo?.imageLinks?.thumbnail ||
+    candidato?.volumeInfo?.imageLinks?.smallThumbnail
+
+  return thumb ? limpiarUrl(thumb) : null
+}
+
 function buscarEnGoogleBooksEnCola(isbn: string): Promise<string | null> {
   if (isbn.length < 10) return Promise.resolve(null)
+
   const cached = leerCacheLocal(isbn)
-  if (cached) return Promise.resolve(cached)
+  if (cached.url) return Promise.resolve(cached.url)
+  if (cached.bloqueadoSinPortada) return Promise.resolve(null)
 
   return new Promise((resolve) => {
     colaFetch = colaFetch
       .then(async () => {
         const recheck = leerCacheLocal(isbn)
-        if (recheck) {
-          resolve(recheck)
+        if (recheck.url) {
+          resolve(recheck.url)
+          return
+        }
+        if (recheck.bloqueadoSinPortada) {
+          resolve(null)
           return
         }
 
@@ -95,28 +145,24 @@ function buscarEnGoogleBooksEnCola(isbn: string): Promise<string | null> {
           const res = await fetch(endpoint)
           if (res.ok) {
             const data = (await res.json()) as { items?: GoogleBookVolumeItem[] }
-            const itemCoincidente = (data.items || []).find((item) => {
-              const ids = item?.volumeInfo?.industryIdentifiers || []
-              return ids.some((idObj) => normalizarIsbn(idObj?.identifier) === isbn)
-            })
+            const urlEncontrada = extraerPortadaGoogle(data.items, isbn)
 
-            const thumb =
-              itemCoincidente?.volumeInfo?.imageLinks?.thumbnail ||
-              itemCoincidente?.volumeInfo?.imageLinks?.smallThumbnail
-
-            if (thumb) {
-              const urlLimpia = limpiarUrl(thumb)
-              guardarCacheLocal(isbn, urlLimpia)
-              resolve(urlLimpia)
-              await new Promise((r) => setTimeout(r, 150))
+            if (urlEncontrada) {
+              guardarEntradaCache(isbn, { url: urlEncontrada })
+              resolve(urlEncontrada)
+              await new Promise((r) => setTimeout(r, 120))
               return
             }
+
+            guardarEntradaCache(isbn, { sinPortadaHasta: Date.now() + TTL_SIN_PORTADA_MS })
+          } else if (res.status === 429) {
+            guardarEntradaCache(isbn, { sinPortadaHasta: Date.now() + 10 * 60 * 1000 })
           }
         } catch {
-          // Fallo de red o límite de cuota
+          // Fallo de red transitorio
         }
 
-        await new Promise((r) => setTimeout(r, 150))
+        await new Promise((r) => setTimeout(r, 120))
         resolve(null)
       })
       .catch(() => resolve(null))
@@ -133,56 +179,97 @@ export default function PortadaLibro({
 }: PortadaLibroProps) {
   const isbnNorm = normalizarIsbn(isbn)
   const srcLimpio = limpiarUrl(src)
+  const clavePropRef = useRef<string>('')
   const isbnActualRef = useRef<string>(isbnNorm)
   isbnActualRef.current = isbnNorm
 
-  const [urlActiva, setUrlActiva] = useState<string>(() => {
-    return srcLimpio || leerCacheLocal(isbnNorm) || ''
-  })
-  const [intentadoFallback, setIntentadoFallback] = useState(false)
-  const [errorFinal, setErrorFinal] = useState(false)
+  const estadoInicial = () => {
+    const cache = leerCacheLocal(isbnNorm)
+    if (srcLimpio) return { url: srcLimpio, error: false, buscando: false }
+    if (cache.url) return { url: cache.url, error: false, buscando: false }
+    return { url: '', error: true, buscando: false }
+  }
+
+  const [urlActiva, setUrlActiva] = useState<string>(() => estadoInicial().url)
+  const [errorFinal, setErrorFinal] = useState<boolean>(() => estadoInicial().error)
+  const [buscandoFallback, setBuscandoFallback] = useState<boolean>(false)
+  const intentadoFallbackRef = useRef<boolean>(false)
+  const notificadoRotaRef = useRef<boolean>(false)
 
   useEffect(() => {
-    const inicial = srcLimpio || leerCacheLocal(isbnNorm) || ''
-    setUrlActiva(inicial)
-    setIntentadoFallback(false)
-    setErrorFinal(false)
+    const claveActual = `${isbnNorm}::${srcLimpio}`
+    if (clavePropRef.current === claveActual) return
+    clavePropRef.current = claveActual
+
+    intentadoFallbackRef.current = false
+    notificadoRotaRef.current = false
+
+    const cache = leerCacheLocal(isbnNorm)
+    if (srcLimpio) {
+      setUrlActiva(srcLimpio)
+      setErrorFinal(false)
+      setBuscandoFallback(false)
+    } else if (cache.url) {
+      setUrlActiva(cache.url)
+      setErrorFinal(false)
+      setBuscandoFallback(false)
+    } else {
+      setUrlActiva('')
+      setErrorFinal(true)
+      setBuscandoFallback(false)
+    }
   }, [srcLimpio, isbnNorm])
+
+  const marcarRota = () => {
+    if (isbnActualRef.current === isbnNorm) {
+      setBuscandoFallback(false)
+      setErrorFinal(true)
+      if (!notificadoRotaRef.current && onImagenRota) {
+        notificadoRotaRef.current = true
+        onImagenRota()
+      }
+    }
+  }
 
   const manejarError = async () => {
     const isbnAlDisparar = isbnNorm
-    if (!intentadoFallback && isbnAlDisparar.length >= 10) {
-      setIntentadoFallback(true)
+
+    if (!intentadoFallbackRef.current && isbnAlDisparar.length >= 10) {
+      intentadoFallbackRef.current = true
+      setBuscandoFallback(true)
+
       const urlRecuperada = await buscarEnGoogleBooksEnCola(isbnAlDisparar)
       if (isbnActualRef.current !== isbnAlDisparar) return
 
       if (urlRecuperada && urlRecuperada !== urlActiva) {
         setUrlActiva(urlRecuperada)
+        setErrorFinal(false)
+        setBuscandoFallback(false)
         return
       }
     }
 
-    if (isbnActualRef.current === isbnAlDisparar) {
-      setErrorFinal(true)
-      if (onImagenRota) onImagenRota()
-    }
+    marcarRota()
   }
 
   const manejarCarga = (e: React.SyntheticEvent<HTMLImageElement>) => {
     const img = e.currentTarget
     if (img.naturalWidth <= 1 || img.naturalHeight <= 1) {
       manejarError()
+    } else {
+      setErrorFinal(false)
+      setBuscandoFallback(false)
     }
   }
 
-  if (!urlActiva || errorFinal) {
+  if (!urlActiva || errorFinal || buscandoFallback) {
     return (
-      <div className="w-full h-full bg-gradient-to-br from-stone-100 to-stone-200/80 flex flex-col items-center justify-center text-stone-400 p-3 text-center select-none">
+      <div className="w-full h-full bg-gradient-to-br from-[#F6F1E7] to-[#EAE2D3] flex flex-col items-center justify-center text-[#7A6F63] p-3 text-center select-none">
         <BookOpen
-          className={compacto ? 'w-4 h-4 text-stone-400' : 'w-6 h-6 text-stone-400 mb-1.5'}
+          className={compacto ? 'w-4 h-4 text-[#8A7E70]' : 'w-6 h-6 text-[#8A7E70] mb-1.5'}
         />
         {!compacto && (
-          <span className="text-[11px] font-medium text-stone-500 line-clamp-3 leading-tight">
+          <span className="text-[11px] font-medium text-[#5C5349] line-clamp-3 leading-tight">
             {alt}
           </span>
         )}
