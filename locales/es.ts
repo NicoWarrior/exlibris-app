@@ -24,7 +24,7 @@ export const es = {
     aceptoPre: 'Al continuar, aceptas nuestros ',
     terminosLink: 'Términos de Uso y Política de Privacidad',
     aceptoPost: '.',
-  },
+    },
   nav: {
     estanteria: 'Estantería',
     clubes: 'Clubes',
@@ -470,6 +470,7 @@ export const es = {
     labelIsbnManual: 'Código ISBN (10 o 13 dígitos)',
     placeholderIsbnManual: 'Ej. 9788408043645',
     buscarFichaBoton: 'Buscar ficha del libro',
+    comprobarIsbnAviso: 'Comprueba que los números del ISBN son correctos',
   },
   feedbackModal: {
     errorEnviarMensaje: 'No se pudo enviar el mensaje',
