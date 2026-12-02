@@ -17,6 +17,8 @@
   import PortadaLibro from '@/components/PortadaLibro'
   import InstalarAppBanner from '@/components/InstalarAppBanner'
   import TourGuia from '@/components/TourGuia'
+  import CompartirEstanteriaModal from '@/components/CompartirEstanteriaModal'
+// y en lucide-react añade QrCode
   import {
     ArrowLeftRight,
     Award,
@@ -39,6 +41,7 @@
     UserCircle2,
     Users,
     X,
+    QrCode,
   } from 'lucide-react'
 
   interface LibroEstanteria {
@@ -108,6 +111,7 @@
     const [notificacionesPrestamosCount, setNotificacionesPrestamosCount] = useState(0)
     const [showScanner, setShowScanner] = useState(false)
     const [showPerfil, setShowPerfil] = useState(false)
+    const [showCompartirEstanteria, setShowCompartirEstanteria] = useState(false)
     const [showFeedback, setShowFeedback] = useState(false)
     const [libroSeleccionado, setLibroSeleccionado] = useState<LibroDetalle | null>(null)
     const [pushActivo, setPushActivo] = useState(false)
@@ -623,10 +627,10 @@
           <InstalarAppBanner />
           {tab === 'estanteria' && (
             <>
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <h1 className="text-lg font-bold text-stone-900">{t.estanteria.titulo}</h1>
-                  <p className="text-xs text-stone-500">
+              <div className="flex items-center justify-between gap-2 mb-4">
+                <div className="min-w-0">
+                  <h1 className="text-lg font-bold text-stone-900 truncate">{t.estanteria.titulo}</h1>
+                  <p className="text-xs text-stone-500 truncate">
                     {misLibros.length}{' '}
                     {misLibros.length === 1
                       ? t.estanteria.ejemplarSingular
@@ -641,14 +645,26 @@
                     )}
                   </p>
                 </div>
-                <button
-                  data-tour="tour-anadir-libro"
-                  onClick={() => setShowScanner(true)}
-                  className="py-2 px-3.5 bg-emerald-700 hover:bg-emerald-800 text-white font-medium rounded-xl text-xs flex items-center gap-1.5 shadow-sm transition cursor-pointer"
-                >
-                  <ScanBarcode className="w-4 h-4" />
-                  <span>{t.estanteria.escanearIsbn}</span>
-                </button>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowCompartirEstanteria(true)}
+                    className="py-2 px-3 bg-white hover:bg-stone-100 text-stone-800 border border-stone-200 font-medium rounded-xl text-xs flex items-center gap-1.5 shadow-2xs transition cursor-pointer"
+                  >
+                    <QrCode className="w-4 h-4 text-emerald-700" />
+                    <span className="hidden sm:inline">Compartir</span>
+                  </button>
+
+                  <button
+                    data-tour="tour-anadir-libro"
+                    onClick={() => setShowScanner(true)}
+                    className="py-2 px-3.5 bg-emerald-700 hover:bg-emerald-800 text-white font-medium rounded-xl text-xs flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                  >
+                    <ScanBarcode className="w-4 h-4" />
+                    <span>{t.estanteria.escanearIsbn}</span>
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-1.5 bg-stone-200/70 p-1 rounded-xl text-xs font-semibold mb-4">
@@ -1157,6 +1173,12 @@
             }
           }}
         />
-      </div>
+        {showCompartirEstanteria && (
+        <CompartirEstanteriaModal
+          userId={user.id}
+          onClose={() => setShowCompartirEstanteria(false)}
+        />
+        )}
+        </div>
     )
   }
