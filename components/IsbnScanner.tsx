@@ -5,6 +5,7 @@ import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode'
 import { createClient } from '@/utils/supabase/client'
 import { useIdioma } from '@/context/IdiomaContext'
 import { GENEROS_ESTANDAR, normalizarGenero } from '@/utils/generos'
+import PortadaLibro from '@/components/PortadaLibro'
 import {
   Camera,
   Check,
@@ -215,8 +216,15 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
             if (resGoogle.ok) {
               const dataGoogle = await resGoogle.json()
               const items = Array.isArray(dataGoogle.items) ? dataGoogle.items : []
+              const itemsCoincidentes = items.filter((item: { volumeInfo?: { industryIdentifiers?: { identifier?: string }[] } }) => {
+                const ids = item?.volumeInfo?.industryIdentifiers || []
+                return ids.some(
+                  (idObj) => idObj?.identifier?.replace(/[^0-9Xx]/g, '').toUpperCase() === isbn
+                )
+              })
+              const itemsParaUsar = itemsCoincidentes.length > 0 ? itemsCoincidentes : []
 
-              for (const item of items) {
+              for (const item of itemsParaUsar) {
                 const info = item?.volumeInfo
                 if (!info) continue
                 if (!titulo && info.title) titulo = info.title
@@ -654,22 +662,14 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
               className="space-y-3.5 py-1"
             >
               <div className="flex gap-3.5 bg-stone-50 border border-stone-200 rounded-2xl p-3">
-                <div className="w-16 h-24 rounded-lg overflow-hidden bg-stone-200 shrink-0 border border-stone-200 flex items-center justify-center">
-                  {fichaPrevia.portadaUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={fichaPrevia.portadaUrl}
-                      alt={fichaPrevia.titulo || s.portadaAltDefault}
-                      className="w-full h-full object-cover"
-                      onError={(e) => {
-                        ;(e.currentTarget as HTMLImageElement).style.display = 'none'
-                      }}
-                    />
-                  ) : (
-                    <span className="text-[10px] text-stone-400 text-center px-1">
-                      {s.sinPortada}
-                    </span>
-                  )}
+                <div className="w-16 h-24 rounded-lg overflow-hidden bg-stone-200 shrink-0 border border-stone-200">
+                  <PortadaLibro
+                    src={fichaPrevia.portadaUrl}
+                    alt={fichaPrevia.titulo || s.portadaAltDefault}
+                    isbn={fichaPrevia.isbn}
+                    className="w-full h-full object-cover"
+                    compacto
+                  />
                 </div>
 
                 <div className="flex-1 min-w-0 flex flex-col justify-between">

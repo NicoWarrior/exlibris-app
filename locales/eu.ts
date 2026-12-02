@@ -450,6 +450,7 @@ export const eu: Diccionario = {
     labelIsbnManual: 'ISBN kodea (10 edo 13 digitu)',
     placeholderIsbnManual: 'Adib. 9788408043645',
     buscarFichaBoton: 'Liburuaren fitxa bilatu',
+    comprobarIsbnAviso: 'Egiaztatu ISBN zenbakiak zuzenak direla',
   },
   feedbackModal: {
     errorEnviarMensaje: 'Ezin izan da mezua bidali',
