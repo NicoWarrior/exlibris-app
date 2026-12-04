@@ -1,461 +1,579 @@
-  'use client'
+'use client'
 
-  import { useCallback, useEffect, useMemo, useState } from 'react'
-  import Link from 'next/link'
-  import type { User } from '@supabase/supabase-js'
-  import { createClient } from '@/utils/supabase/client'
-  import { activarNotificacionesPush, enviarNotificacionPush } from '@/utils/notificaciones'
-  import { useIdioma } from '@/context/IdiomaContext'
-  import SelectorIdioma from '@/components/SelectorIdioma'
-  import IsbnScanner from '@/components/IsbnScanner'
-  import ClubesTab from '@/components/ClubesTab'
-  import ExplorarLocalTab from '@/components/ExplorarLocalTab'
-  import PrestamosTab from '@/components/PrestamosTab'
-  import LibroModal, { LibroDetalle } from '@/components/LibroModal'
-  import PerfilModal from '@/components/PerfilModal'
-  import FeedbackModal from '@/components/FeedbackModal'
-  import PortadaLibro from '@/components/PortadaLibro'
-  import InstalarAppBanner from '@/components/InstalarAppBanner'
-  import TourGuia from '@/components/TourGuia'
-  import CompartirEstanteriaModal from '@/components/CompartirEstanteriaModal'
-  import AmigosTab from '@/components/AmigosTab'
-  import {
-    ArrowLeftRight,
-    Award,
-    Bell,
-    BellRing,
-    Bookmark,
-    BookOpen,
-    Compass,
-    LayoutGrid,
-    List,
-    LogOut,
-    MapPin,
-    Menu,
-    MessageSquarePlus,
-    Plus,
-    ScanBarcode,
-    Search,
-    Send,
-    Trash2,
-    UserCircle2,
-    Users,
-    X,
-    QrCode,
-    UserPlus,
-  } from 'lucide-react'
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import type { User } from '@supabase/supabase-js'
+import { createClient } from '@/utils/supabase/client'
+import { activarNotificacionesPush, enviarNotificacionPush } from '@/utils/notificaciones'
+import { useIdioma } from '@/context/IdiomaContext'
+import SelectorIdioma from '@/components/SelectorIdioma'
+import IsbnScanner from '@/components/IsbnScanner'
+import ClubesTab from '@/components/ClubesTab'
+import ExplorarLocalTab from '@/components/ExplorarLocalTab'
+import PrestamosTab from '@/components/PrestamosTab'
+import LibroModal, { LibroDetalle } from '@/components/LibroModal'
+import PerfilModal from '@/components/PerfilModal'
+import FeedbackModal from '@/components/FeedbackModal'
+import PortadaLibro from '@/components/PortadaLibro'
+import InstalarAppBanner from '@/components/InstalarAppBanner'
+import TourGuia from '@/components/TourGuia'
+import CompartirEstanteriaModal from '@/components/CompartirEstanteriaModal'
+import AmigosTab from '@/components/AmigosTab'
+import {
+  ArrowLeftRight,
+  Award,
+  Bell,
+  BellRing,
+  Bookmark,
+  BookOpen,
+  Compass,
+  LayoutGrid,
+  List,
+  LogOut,
+  MapPin,
+  Menu,
+  MessageSquarePlus,
+  Plus,
+  ScanBarcode,
+  Search,
+  Send,
+  Trash2,
+  UserCircle2,
+  Users,
+  X,
+  QrCode,
+  UserPlus,
+} from 'lucide-react'
 
-  interface LibroEstanteria {
-    id: string
-    estado: string
-    visible_local?: boolean
-    libros_catalogo: {
-      isbn: string
-      titulo: string
-      autor: string
-      portada_url: string
-      genero?: string | null
-      sinopsis?: string | null
-      premios?: string | null
-    }
-  }
-
-  interface LibroDeseo {
-    id: string
-    ejemplar_id: string | null
-    club_id: string | null
+interface LibroEstanteria {
+  id: string
+  estado: string
+  visible_local?: boolean
+  libros_catalogo: {
     isbn: string
     titulo: string
     autor: string
     portada_url: string
-    propietario_nombre: string | null
-    propietario_id?: string | null
-    estado_actual?: string | null
+    genero?: string | null
+    sinopsis?: string | null
+    premios?: string | null
+  }
+}
+
+interface LibroDeseo {
+  id: string
+  ejemplar_id: string | null
+  club_id: string | null
+  isbn: string
+  titulo: string
+  autor: string
+  portada_url: string
+  propietario_nombre: string | null
+  propietario_id?: string | null
+  estado_actual?: string | null
+}
+
+export default function Home() {
+  const [menuAbierto, setMenuAbierto] = useState(false)
+
+  useEffect(() => {
+    if (!menuAbierto) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuAbierto(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [menuAbierto])
+
+  const { t, idioma } = useIdioma()
+  const locale = idioma === 'eu' ? 'eu-ES' : 'es-ES'
+
+  const etiquetasPantalla: Record<
+    'estanteria' | 'clubes' | 'amigos' | 'barrio' | 'prestamos',
+    string
+  > = {
+    estanteria: t.nav.estanteria,
+    clubes: t.nav.clubes,
+    amigos: t.nav.amigos,
+    barrio: t.nav.barrio,
+    prestamos: t.nav.prestamos,
   }
 
-  export default function Home() {
-    const [menuAbierto, setMenuAbierto] = useState(false)
+  const [user, setUser] = useState<User | null>(null)
+  const [aliasUsuario, setAliasUsuario] = useState<string>('')
+  const [loading, setLoading] = useState(true)
+  const [tab, setTab] = useState<'estanteria' | 'clubes' | 'amigos' | 'barrio' | 'prestamos'>(
+    'estanteria'
+  )
 
-    useEffect(() => {
-      if (!menuAbierto) return
-      const onKeyDown = (e: KeyboardEvent) => {
-        if (e.key === 'Escape') setMenuAbierto(false)
-      }
-      window.addEventListener('keydown', onKeyDown)
-      return () => window.removeEventListener('keydown', onKeyDown)
-    }, [menuAbierto])
+  // Estados de login/registro con correo y contraseña
+  const [modoAuth, setModoAuth] = useState<'login' | 'registro'>('login')
+  const [emailAuth, setEmailAuth] = useState('')
+  const [passwordAuth, setPasswordAuth] = useState('')
+  const [enviandoAuth, setEnviandoAuth] = useState(false)
+  const [mensajeAuth, setMensajeAuth] = useState<string | null>(null)
+  const [errorAuth, setErrorAuth] = useState<string | null>(null)
 
-    const { t, idioma } = useIdioma()
-    const locale = idioma === 'eu' ? 'eu-ES' : 'es-ES'
+  const [misLibros, setMisLibros] = useState<LibroEstanteria[]>([])
+  const [notificacionesPrestamosCount, setNotificacionesPrestamosCount] = useState(0)
+  const [showScanner, setShowScanner] = useState(false)
+  const [showPerfil, setShowPerfil] = useState(false)
+  const [showCompartirEstanteria, setShowCompartirEstanteria] = useState(false)
+  const [showFeedback, setShowFeedback] = useState(false)
+  const [libroSeleccionado, setLibroSeleccionado] = useState<LibroDetalle | null>(null)
+  const [pushActivo, setPushActivo] = useState(false)
+  const [activandoPush, setActivandoPush] = useState(false)
 
-    const etiquetasPantalla: Record<
-      'estanteria' | 'clubes' | 'amigos' | 'barrio' | 'prestamos',
-      string
-    > = {
-      estanteria: t.nav.estanteria,
-      clubes: t.nav.clubes,
-      amigos: t.nav.amigos,
-      barrio: t.nav.barrio,
-      prestamos: t.nav.prestamos,
+  const [subTabEstanteria, setSubTabEstanteria] = useState<'propios' | 'deseos'>('propios')
+  const [listaDeseos, setListaDeseos] = useState<LibroDeseo[]>([])
+  const [pidiendoDeseoId, setPidiendoDeseoId] = useState<string | null>(null)
+
+  const [vistaEstanteria, setVistaEstanteria] = useState<'grid' | 'lista'>('grid')
+  const [busquedaEstanteria, setBusquedaEstanteria] = useState('')
+  const [estadoFiltro, setEstadoFiltro] = useState<'todos' | 'disponible' | 'prestado'>('todos')
+  const [generoFiltro, setGeneroFiltro] = useState<string>('Todos')
+
+  const supabase = useMemo(() => createClient(), [])
+  const [verGuiaManual, setVerGuiaManual] = useState(false)
+  const [codigoAmigoPendiente, setCodigoAmigoPendiente] = useState<string | null>(null)
+  const [codigoClubPendiente, setCodigoClubPendiente] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const params = new URLSearchParams(window.location.search)
+    const codigoClub = params.get('unirse')?.trim().toUpperCase()
+    const codigoAmigo = params.get('amigo')?.trim().toUpperCase()
+
+    if (codigoClub) {
+      setTab('clubes')
+      setCodigoClubPendiente(codigoClub)
+      params.delete('unirse')
+    } else if (codigoAmigo) {
+      setTab('amigos')
+      setCodigoAmigoPendiente(codigoAmigo)
+      params.delete('amigo')
     }
 
-    const [user, setUser] = useState<User | null>(null)
-    const [aliasUsuario, setAliasUsuario] = useState<string>('')
-    const [loading, setLoading] = useState(true)
-    const [tab, setTab] = useState<'estanteria' | 'clubes' | 'amigos' | 'barrio' | 'prestamos'>('estanteria')
+    if (codigoClub || codigoAmigo) {
+      const nuevaQuery = params.toString()
+      const nuevaUrl = `${window.location.pathname}${nuevaQuery ? `?${nuevaQuery}` : ''}`
+      window.history.replaceState({}, '', nuevaUrl)
+    }
+  }, [])
 
-      useEffect(() => {
-        if (typeof window === 'undefined') return
-        const params = new URLSearchParams(window.location.search)
-        if (params.get('unirse')) {
-          setTab('clubes')
-        } else if (params.get('amigo')) {
-          setTab('amigos')
-        }
-      }, [])
+  const traducirGenero = useCallback(
+    (genero?: string | null) => {
+      if (!genero) return t.generos.Otros || 'Otros'
+      return t.generos[genero] || genero
+    },
+    [t.generos]
+  )
 
-    const [misLibros, setMisLibros] = useState<LibroEstanteria[]>([])
-    const [notificacionesPrestamosCount, setNotificacionesPrestamosCount] = useState(0)
-    const [showScanner, setShowScanner] = useState(false)
-    const [showPerfil, setShowPerfil] = useState(false)
-    const [showCompartirEstanteria, setShowCompartirEstanteria] = useState(false)
-    const [showFeedback, setShowFeedback] = useState(false)
-    const [libroSeleccionado, setLibroSeleccionado] = useState<LibroDetalle | null>(null)
-    const [pushActivo, setPushActivo] = useState(false)
-    const [activandoPush, setActivandoPush] = useState(false)
+  const sincronizarPerfilInicial = useCallback(
+    async (authUser: User) => {
+      const nombrePorDefecto =
+        (typeof authUser.user_metadata?.full_name === 'string' && authUser.user_metadata.full_name) ||
+        authUser.email?.split('@')[0] ||
+        t.common.lectorFallback
 
-    const [subTabEstanteria, setSubTabEstanteria] = useState<'propios' | 'deseos'>('propios')
-    const [listaDeseos, setListaDeseos] = useState<LibroDeseo[]>([])
-    const [pidiendoDeseoId, setPidiendoDeseoId] = useState<string | null>(null)
+      const { data: perfilExistente } = await supabase
+        .from('perfiles')
+        .select('nombre, nombre_usuario')
+        .eq('id', authUser.id)
+        .maybeSingle()
 
-    const [vistaEstanteria, setVistaEstanteria] = useState<'grid' | 'lista'>('grid')
-    const [busquedaEstanteria, setBusquedaEstanteria] = useState('')
-    const [estadoFiltro, setEstadoFiltro] = useState<'todos' | 'disponible' | 'prestado'>('todos')
-    const [generoFiltro, setGeneroFiltro] = useState<string>('Todos')
+      if (perfilExistente?.nombre || perfilExistente?.nombre_usuario) {
+        setAliasUsuario(perfilExistente.nombre || perfilExistente.nombre_usuario)
+      } else {
+        setAliasUsuario(nombrePorDefecto)
+        await supabase.from('perfiles').upsert({
+          id: authUser.id,
+          email: authUser.email,
+          nombre: nombrePorDefecto,
+          nombre_usuario: nombrePorDefecto,
+        })
+      }
+    },
+    [supabase, t.common.lectorFallback]
+  )
 
-    const supabase = useMemo(() => createClient(), [])
-    const [verGuiaManual, setVerGuiaManual] = useState(false)
+  const cargarDatos = useCallback(
+    async (uid: string) => {
+      const { data: ejemplaresData, error: ejError } = await supabase
+        .from('ejemplares')
+        .select('id, isbn, estado, visible_local')
+        .eq('propietario_id', uid)
 
-    const traducirGenero = useCallback(
-      (genero?: string | null) => {
-        if (!genero) return t.generos.Otros || 'Otros'
-        return t.generos[genero] || genero
-      },
-      [t.generos]
-    )
-
-    const sincronizarPerfilInicial = useCallback(
-      async (authUser: User) => {
-        const nombrePorDefecto =
-          (typeof authUser.user_metadata?.full_name === 'string' && authUser.user_metadata.full_name) ||
-          authUser.email?.split('@')[0] ||
-          t.common.lectorFallback
-
-        const { data: perfilExistente } = await supabase
-          .from('perfiles')
-          .select('nombre, nombre_usuario')
-          .eq('id', authUser.id)
-          .maybeSingle()
-
-        if (perfilExistente?.nombre || perfilExistente?.nombre_usuario) {
-          setAliasUsuario(perfilExistente.nombre || perfilExistente.nombre_usuario)
+      if (!ejError && ejemplaresData) {
+        if (ejemplaresData.length === 0) {
+          setMisLibros([])
         } else {
-          setAliasUsuario(nombrePorDefecto)
-          await supabase.from('perfiles').upsert({
-            id: authUser.id,
-            email: authUser.email,
-            nombre: nombrePorDefecto,
-            nombre_usuario: nombrePorDefecto,
-          })
-        }
-      },
-      [supabase, t.common.lectorFallback]
-    )
+          const isbns = ejemplaresData.map((e) => e.isbn)
+          const { data: catalogoData } = await supabase
+            .from('libros_catalogo')
+            .select('isbn, titulo, autor, portada_url, genero, sinopsis, premios')
+            .in('isbn', isbns)
 
-    const cargarDatos = useCallback(
-      async (uid: string) => {
-        const { data: ejemplaresData, error: ejError } = await supabase
-          .from('ejemplares')
-          .select('id, isbn, estado, visible_local')
+          const combinados = ejemplaresData
+            .map((ej) => ({
+              id: ej.id,
+              estado: ej.estado,
+              visible_local: Boolean(ej.visible_local),
+              libros_catalogo: catalogoData?.find((c) => c.isbn === ej.isbn) || {
+                isbn: ej.isbn,
+                titulo: `ISBN: ${ej.isbn}`,
+                autor: t.estanteria.sinDatosCatalogo,
+                portada_url: '',
+                genero: 'Otros',
+                sinopsis: null,
+                premios: null,
+              },
+            }))
+            .sort((a, b) =>
+              a.libros_catalogo.titulo.localeCompare(b.libros_catalogo.titulo, locale, {
+                sensitivity: 'base',
+              })
+            )
+          setMisLibros(combinados)
+        }
+      }
+
+      const [{ count: solicitudesPendientes }, { data: misPrestamosIds }] = await Promise.all([
+        supabase
+          .from('prestamos')
+          .select('id', { count: 'exact', head: true })
           .eq('propietario_id', uid)
+          .eq('estado', 'solicitado'),
+        supabase
+          .from('prestamos')
+          .select('id')
+          .or(`propietario_id.eq.${uid},lector_id.eq.${uid}`),
+      ])
 
-        if (!ejError && ejemplaresData) {
-          if (ejemplaresData.length === 0) {
-            setMisLibros([])
-          } else {
-            const isbns = ejemplaresData.map((e) => e.isbn)
-            const { data: catalogoData } = await supabase
-              .from('libros_catalogo')
-              .select('isbn, titulo, autor, portada_url, genero, sinopsis, premios')
-              .in('isbn', isbns)
+      let mensajesSinLeer = 0
+      if (misPrestamosIds && misPrestamosIds.length > 0) {
+        const ids = misPrestamosIds.map((p) => p.id)
+        const { count: unreadCount } = await supabase
+          .from('mensajes_prestamo')
+          .select('id', { count: 'exact', head: true })
+          .in('prestamo_id', ids)
+          .neq('remitente_id', uid)
+          .eq('leido', false)
 
-            const combinados = ejemplaresData
-              .map((ej) => ({
-                id: ej.id,
-                estado: ej.estado,
-                visible_local: Boolean(ej.visible_local),
-                libros_catalogo: catalogoData?.find((c) => c.isbn === ej.isbn) || {
-                  isbn: ej.isbn,
-                  titulo: `ISBN: ${ej.isbn}`,
-                  autor: t.estanteria.sinDatosCatalogo,
-                  portada_url: '',
-                  genero: 'Otros',
-                  sinopsis: null,
-                  premios: null,
-                },
-              }))
-              .sort((a, b) =>
-                a.libros_catalogo.titulo.localeCompare(b.libros_catalogo.titulo, locale, {
-                  sensitivity: 'base',
-                })
-              )
-            setMisLibros(combinados)
-          }
-        }
-
-        const [{ count: solicitudesPendientes }, { data: misPrestamosIds }] = await Promise.all([
-          supabase
-            .from('prestamos')
-            .select('id', { count: 'exact', head: true })
-            .eq('propietario_id', uid)
-            .eq('estado', 'solicitado'),
-          supabase
-            .from('prestamos')
-            .select('id')
-            .or(`propietario_id.eq.${uid},lector_id.eq.${uid}`),
-        ])
-
-        let mensajesSinLeer = 0
-        if (misPrestamosIds && misPrestamosIds.length > 0) {
-          const ids = misPrestamosIds.map((p) => p.id)
-          const { count: unreadCount } = await supabase
-            .from('mensajes_prestamo')
-            .select('id', { count: 'exact', head: true })
-            .in('prestamo_id', ids)
-            .neq('remitente_id', uid)
-            .eq('leido', false)
-
-          mensajesSinLeer = unreadCount || 0
-        }
-
-        setNotificacionesPrestamosCount((solicitudesPendientes || 0) + mensajesSinLeer)
-
-        const { data: deseosData } = await supabase
-          .from('lista_deseos')
-          .select('id, ejemplar_id, club_id, isbn, titulo, autor, portada_url, propietario_nombre')
-          .eq('usuario_id', uid)
-          .order('creado_en', { ascending: false })
-
-        if (deseosData && deseosData.length > 0) {
-          const ejIds = deseosData
-            .map((d) => d.ejemplar_id)
-            .filter((id): id is string => Boolean(id))
-
-          const { data: ejemplaresActuales } =
-            ejIds.length > 0
-              ? await supabase
-                  .from('ejemplares')
-                  .select('id, estado, propietario_id')
-                  .in('id', ejIds)
-              : { data: [] }
-
-          setListaDeseos(
-            deseosData.map((d) => {
-              const ej = ejemplaresActuales?.find((e) => e.id === d.ejemplar_id)
-              return {
-                ...d,
-                propietario_id: ej?.propietario_id || null,
-                estado_actual: ej?.estado || null,
-              }
-            })
-          )
-        } else {
-          setListaDeseos([])
-        }
-      },
-      [supabase, t.estanteria.sinDatosCatalogo, locale]
-    )
-
-    const eliminarDeseo = async (deseoId: string) => {
-      const { error } = await supabase.from('lista_deseos').delete().eq('id', deseoId)
-      if (!error) {
-        setListaDeseos((prev) => prev.filter((d) => d.id !== deseoId))
+        mensajesSinLeer = unreadCount || 0
       }
+
+      setNotificacionesPrestamosCount((solicitudesPendientes || 0) + mensajesSinLeer)
+
+      const { data: deseosData } = await supabase
+        .from('lista_deseos')
+        .select('id, ejemplar_id, club_id, isbn, titulo, autor, portada_url, propietario_nombre')
+        .eq('usuario_id', uid)
+        .order('creado_en', { ascending: false })
+
+      if (deseosData && deseosData.length > 0) {
+        const ejIds = deseosData
+          .map((d) => d.ejemplar_id)
+          .filter((id): id is string => Boolean(id))
+
+        const { data: ejemplaresActuales } =
+          ejIds.length > 0
+            ? await supabase
+                .from('ejemplares')
+                .select('id, estado, propietario_id')
+                .in('id', ejIds)
+            : { data: [] }
+
+        setListaDeseos(
+          deseosData.map((d) => {
+            const ej = ejemplaresActuales?.find((e) => e.id === d.ejemplar_id)
+            return {
+              ...d,
+              propietario_id: ej?.propietario_id || null,
+              estado_actual: ej?.estado || null,
+            }
+          })
+        )
+      } else {
+        setListaDeseos([])
+      }
+    },
+    [supabase, t.estanteria.sinDatosCatalogo, locale]
+  )
+
+  const eliminarDeseo = async (deseoId: string) => {
+    const { error } = await supabase.from('lista_deseos').delete().eq('id', deseoId)
+    if (!error) {
+      setListaDeseos((prev) => prev.filter((d) => d.id !== deseoId))
     }
+  }
 
-    const pedirDesdeDeseos = async (deseo: LibroDeseo) => {
-      if (!user || !deseo.ejemplar_id || !deseo.propietario_id || pidiendoDeseoId) return
-      setPidiendoDeseoId(deseo.id)
+  const pedirDesdeDeseos = async (deseo: LibroDeseo) => {
+    if (!user || !deseo.ejemplar_id || !deseo.propietario_id || pidiendoDeseoId) return
+    setPidiendoDeseoId(deseo.id)
 
-      const { error } = await supabase.from('prestamos').insert({
-        ejemplar_id: deseo.ejemplar_id,
-        propietario_id: deseo.propietario_id,
-        lector_id: user.id,
-        club_id: deseo.club_id,
-        estado: 'solicitado',
-      })
+    const { error } = await supabase.from('prestamos').insert({
+      ejemplar_id: deseo.ejemplar_id,
+      propietario_id: deseo.propietario_id,
+      lector_id: user.id,
+      club_id: deseo.club_id,
+      estado: 'solicitado',
+    })
 
-      if (error) {
-        alert(`${t.estanteria.errorPedirPrestamo}: ${error.message}`)
-        setPidiendoDeseoId(null)
-        return
-      }
-
-      await supabase.from('lista_deseos').delete().eq('id', deseo.id)
-      setListaDeseos((prev) => prev.filter((d) => d.id !== deseo.id))
+    if (error) {
+      alert(`${t.estanteria.errorPedirPrestamo}: ${error.message}`)
       setPidiendoDeseoId(null)
+      return
+    }
 
-      enviarNotificacionPush({
-        destinatarioId: deseo.propietario_id,
-        titulo: t.estanteria.notificacionNuevaSolicitudTitulo,
-        cuerpo: `${t.estanteria.notificacionNuevaSolicitudCuerpo} "${deseo.titulo}"`,
-        url: '/',
-      })
+    await supabase.from('lista_deseos').delete().eq('id', deseo.id)
+    setListaDeseos((prev) => prev.filter((d) => d.id !== deseo.id))
+    setPidiendoDeseoId(null)
 
-      await cargarDatos(user.id)
-      alert(
-        `${t.estanteria.solicitudEnviadaA} ${deseo.propietario_nombre || t.estanteria.suPropietario}.`
+    enviarNotificacionPush({
+      destinatarioId: deseo.propietario_id,
+      titulo: t.estanteria.notificacionNuevaSolicitudTitulo,
+      cuerpo: `${t.estanteria.notificacionNuevaSolicitudCuerpo} "${deseo.titulo}"`,
+      url: '/',
+    })
+
+    await cargarDatos(user.id)
+    alert(
+      `${t.estanteria.solicitudEnviadaA} ${deseo.propietario_nombre || t.estanteria.suPropietario}.`
+    )
+  }
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      setPushActivo(Notification.permission === 'granted')
+    }
+
+    let activo = true
+
+    const inicializarUsuario = async (authUser: User | null) => {
+      if (!activo) return
+      setUser(authUser)
+      if (authUser) {
+        await Promise.all([sincronizarPerfilInicial(authUser), cargarDatos(authUser.id)])
+        if (
+          activo &&
+          typeof window !== 'undefined' &&
+          'Notification' in window &&
+          Notification.permission === 'granted'
+        ) {
+          activarNotificacionesPush(authUser.id).catch(() => {})
+        }
+      }
+      if (activo) setLoading(false)
+    }
+
+    supabase.auth.getUser().then(({ data: { user: authUser } }) => {
+      inicializarUsuario(authUser)
+    })
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      inicializarUsuario(session?.user ?? null)
+    })
+
+    return () => {
+      activo = false
+      subscription.unsubscribe()
+    }
+  }, [supabase, cargarDatos, sincronizarPerfilInicial])
+
+  useEffect(() => {
+    if (!user?.id) return
+
+    const channel = supabase
+      .channel(`badge-global-${user.id}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'mensajes_prestamo' },
+        () => cargarDatos(user.id)
       )
-    }
-
-    useEffect(() => {
-      if (typeof window !== 'undefined' && 'Notification' in window) {
-        setPushActivo(Notification.permission === 'granted')
-      }
-
-      const getUser = async () => {
-        const {
-          data: { user: authUser },
-        } = await supabase.auth.getUser()
-        setUser(authUser)
-        if (authUser) {
-          await Promise.all([sincronizarPerfilInicial(authUser), cargarDatos(authUser.id)])
-          if (
-            typeof window !== 'undefined' &&
-            'Notification' in window &&
-            Notification.permission === 'granted'
-          ) {
-            activarNotificacionesPush(authUser.id).catch(() => {})
-          }
-        }
-        setLoading(false)
-      }
-      getUser()
-    }, [supabase, cargarDatos, sincronizarPerfilInicial])
-
-    useEffect(() => {
-      if (!user?.id) return
-
-      const channel = supabase
-        .channel(`badge-global-${user.id}`)
-        .on(
-          'postgres_changes',
-          { event: '*', schema: 'public', table: 'mensajes_prestamo' },
-          () => cargarDatos(user.id)
-        )
-        .on(
-          'postgres_changes',
-          { event: '*', schema: 'public', table: 'prestamos' },
-          () => cargarDatos(user.id)
-        )
-        .subscribe()
-
-      return () => {
-        supabase.removeChannel(channel)
-      }
-    }, [user?.id, supabase, cargarDatos])
-
-    useEffect(() => {
-      if (user?.id && tab === 'estanteria') {
-        cargarDatos(user.id)
-      }
-    }, [tab, user?.id, cargarDatos])
-
-    const generosEstanteria = useMemo(() => {
-      const unicos = new Set<string>()
-      misLibros.forEach((item) => {
-        if (item.libros_catalogo?.genero) {
-          unicos.add(item.libros_catalogo.genero)
-        }
-      })
-      return ['Todos', ...Array.from(unicos).sort((a, b) => a.localeCompare(b, locale))]
-    }, [misLibros, locale])
-
-    const librosFiltrados = useMemo(() => {
-      const q = busquedaEstanteria.trim().toLowerCase()
-      return misLibros.filter((item) => {
-        if (estadoFiltro === 'disponible' && item.estado !== 'disponible') return false
-        if (estadoFiltro === 'prestado' && item.estado !== 'prestado') return false
-        if (generoFiltro !== 'Todos' && (item.libros_catalogo?.genero || 'Otros') !== generoFiltro) {
-          return false
-        }
-        if (q) {
-          const titulo = item.libros_catalogo?.titulo?.toLowerCase() || ''
-          const autor = item.libros_catalogo?.autor?.toLowerCase() || ''
-          if (!titulo.includes(q) && !autor.includes(q)) return false
-        }
-        return true
-      })
-    }, [misLibros, busquedaEstanteria, estadoFiltro, generoFiltro])
-
-    const resumenContadores = useMemo(() => {
-      const disponibles = misLibros.filter((l) => l.estado === 'disponible').length
-      const prestados = misLibros.filter((l) => l.estado === 'prestado').length
-      return { disponibles, prestados }
-    }, [misLibros])
-
-    const handleActivarNotificaciones = async () => {
-      if (!user || activandoPush) return
-      setActivandoPush(true)
-      const ok = await activarNotificacionesPush(user.id)
-      setActivandoPush(false)
-      if (ok) {
-        setPushActivo(true)
-        alert(t.common.notificacionesActivadasAlert)
-      }
-    }
-
-    const handleLogin = async () => {
-      await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo: `${window.location.origin}/auth/callback`,
-        },
-      })
-    }
-
-    const handleLogout = async () => {
-      await supabase.auth.signOut()
-      setUser(null)
-      setMisLibros([])
-      setListaDeseos([])
-    }
-
-    const abrirDetalleLibro = (item: LibroEstanteria) => {
-      setLibroSeleccionado({
-        ejemplarId: item.id,
-        estado: item.estado,
-        propietarioNombre: aliasUsuario || t.libroModal.tuNombre,
-        esPropio: true,
-        isbn: item.libros_catalogo.isbn,
-        titulo: item.libros_catalogo.titulo,
-        autor: item.libros_catalogo.autor,
-        portada_url: item.libros_catalogo.portada_url,
-        genero: item.libros_catalogo.genero,
-        sinopsis: item.libros_catalogo.sinopsis,
-        premios: item.libros_catalogo.premios,
-      })
-    }
-
-    if (loading) {
-      return (
-        <div className="min-h-screen flex items-center justify-center bg-stone-50 text-stone-600">
-          {t.common.cargandoBiblioteca}
-        </div>
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'prestamos' },
+        () => cargarDatos(user.id)
       )
+      .subscribe()
+
+    return () => {
+      supabase.removeChannel(channel)
+    }
+  }, [user?.id, supabase, cargarDatos])
+
+  useEffect(() => {
+    if (user?.id && tab === 'estanteria') {
+      cargarDatos(user.id)
+    }
+  }, [tab, user?.id, cargarDatos])
+
+  const generosEstanteria = useMemo(() => {
+    const unicos = new Set<string>()
+    misLibros.forEach((item) => {
+      if (item.libros_catalogo?.genero) {
+        unicos.add(item.libros_catalogo.genero)
+      }
+    })
+    return ['Todos', ...Array.from(unicos).sort((a, b) => a.localeCompare(b, locale))]
+  }, [misLibros, locale])
+
+  const librosFiltrados = useMemo(() => {
+    const q = busquedaEstanteria.trim().toLowerCase()
+    return misLibros.filter((item) => {
+      if (estadoFiltro === 'disponible' && item.estado !== 'disponible') return false
+      if (estadoFiltro === 'prestado' && item.estado !== 'prestado') return false
+      if (generoFiltro !== 'Todos' && (item.libros_catalogo?.genero || 'Otros') !== generoFiltro) {
+        return false
+      }
+      if (q) {
+        const titulo = item.libros_catalogo?.titulo?.toLowerCase() || ''
+        const autor = item.libros_catalogo?.autor?.toLowerCase() || ''
+        if (!titulo.includes(q) && !autor.includes(q)) return false
+      }
+      return true
+    })
+  }, [misLibros, busquedaEstanteria, estadoFiltro, generoFiltro])
+
+  const resumenContadores = useMemo(() => {
+    const disponibles = misLibros.filter((l) => l.estado === 'disponible').length
+    const prestados = misLibros.filter((l) => l.estado === 'prestado').length
+    return { disponibles, prestados }
+  }, [misLibros])
+
+  const handleActivarNotificaciones = async () => {
+    if (!user || activandoPush) return
+    setActivandoPush(true)
+    const ok = await activarNotificacionesPush(user.id)
+    setActivandoPush(false)
+    if (ok) {
+      setPushActivo(true)
+      alert(t.common.notificacionesActivadasAlert)
+    }
+  }
+
+  const handleLogin = async () => {
+    setErrorAuth(null)
+    setMensajeAuth(null)
+    await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback`,
+      },
+    })
+  }
+
+  const handleSubmitEmailAuth = async (e: FormEvent) => {
+    e.preventDefault()
+    if (enviandoAuth) return
+
+    const emailLimpio = emailAuth.trim()
+    if (!emailLimpio || !passwordAuth) {
+      setErrorAuth('Introduce tu correo y contraseña.')
+      return
     }
 
-    if (!user) {
+    if (modoAuth === 'registro' && passwordAuth.length < 6) {
+      setErrorAuth('La contraseña debe tener al menos 6 caracteres.')
+      return
+    }
+
+    setEnviandoAuth(true)
+    setErrorAuth(null)
+    setMensajeAuth(null)
+
+    try {
+      if (modoAuth === 'login') {
+        const { error } = await supabase.auth.signInWithPassword({
+          email: emailLimpio,
+          password: passwordAuth,
+        })
+        if (error) {
+          setErrorAuth(
+            error.message.toLowerCase().includes('invalid login credentials')
+              ? 'Correo o contraseña incorrectos.'
+              : error.message
+          )
+        }
+      } else {
+        const { data, error } = await supabase.auth.signUp({
+          email: emailLimpio,
+          password: passwordAuth,
+        })
+        if (error) {
+          setErrorAuth(error.message)
+        } else if (!data.session) {
+          setMensajeAuth(
+            'Te hemos enviado un enlace de confirmación al correo. Ábrelo para activar tu cuenta.'
+          )
+        }
+      }
+    } finally {
+      setEnviandoAuth(false)
+    }
+  }
+
+  const handleResetPassword = async () => {
+    const emailLimpio = emailAuth.trim()
+    if (!emailLimpio) {
+      setErrorAuth('Escribe primero tu correo para enviarte el enlace de recuperación.')
+      return
+    }
+    if (enviandoAuth) return
+
+    setEnviandoAuth(true)
+    setErrorAuth(null)
+    setMensajeAuth(null)
+
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(emailLimpio, {
+        redirectTo: `${window.location.origin}/auth/callback`,
+      })
+      if (error) {
+        setErrorAuth(error.message)
+      } else {
+        setMensajeAuth('Si el correo está registrado, recibirás un enlace para restablecer la contraseña.')
+      }
+    } finally {
+      setEnviandoAuth(false)
+    }
+  }
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut()
+    setUser(null)
+    setMisLibros([])
+    setListaDeseos([])
+  }
+
+  const abrirDetalleLibro = (item: LibroEstanteria) => {
+    setLibroSeleccionado({
+      ejemplarId: item.id,
+      estado: item.estado,
+      propietarioNombre: aliasUsuario || t.libroModal.tuNombre,
+      esPropio: true,
+      isbn: item.libros_catalogo.isbn,
+      titulo: item.libros_catalogo.titulo,
+      autor: item.libros_catalogo.autor,
+      portada_url: item.libros_catalogo.portada_url,
+      genero: item.libros_catalogo.genero,
+      sinopsis: item.libros_catalogo.sinopsis,
+      premios: item.libros_catalogo.premios,
+    })
+  }
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-stone-50 text-stone-600">
+        {t.common.cargandoBiblioteca}
+      </div>
+    )
+  }
+
+  if (!user) {
     return (
       <main className="min-h-screen flex flex-col items-center justify-center bg-[#F6F1E7] px-6 py-10 text-center">
         <div className="max-w-md w-full bg-[#FFFDF9] p-8 rounded-3xl shadow-[0_12px_32px_-12px_rgba(68,53,35,0.14)] border border-[#E5DEC9] relative">
@@ -463,7 +581,7 @@
             <SelectorIdioma />
           </div>
 
-          <div className="w-24 h-24 rounded-full p-1.5 bg-[#F3ECE0] border border-[#DFD5C0] mx-auto mb-5 shadow-2xs flex items-center justify-center">
+          <div className="w-20 h-20 rounded-full p-1.5 bg-[#F3ECE0] border border-[#DFD5C0] mx-auto mb-4 shadow-2xs flex items-center justify-center">
             <img
               src="/logo.png"
               alt="Exlibris"
@@ -471,20 +589,136 @@
             />
           </div>
 
-          <h1 className="text-2xl font-bold tracking-tight text-[#231F1B] mb-2">
+          <h1 className="text-2xl font-bold tracking-tight text-[#231F1B] mb-1.5">
             Exlibris
           </h1>
-          <p className="text-[#5C5349] text-sm leading-relaxed mb-8">
+          <p className="text-[#5C5349] text-sm leading-relaxed mb-6">
             {t.login.subtitulo}
           </p>
 
           <button
             type="button"
             onClick={handleLogin}
-            className="w-full py-3.5 px-4 bg-[#1F4D3B] hover:bg-[#173B2D] text-[#FFFDF9] font-medium rounded-xl shadow-xs transition flex items-center justify-center gap-3 cursor-pointer"
+            className="w-full py-3 px-4 bg-[#1F4D3B] hover:bg-[#173B2D] text-[#FFFDF9] font-medium rounded-xl shadow-xs transition flex items-center justify-center gap-3 cursor-pointer text-sm"
           >
             {t.login.continuarGoogle}
           </button>
+
+          <div className="my-5 flex items-center gap-3 text-[11px] text-[#7D7267]">
+            <span className="h-px bg-[#E5DEC9] flex-1" />
+            <span>o con correo y contraseña</span>
+            <span className="h-px bg-[#E5DEC9] flex-1" />
+          </div>
+
+          <div className="grid grid-cols-2 gap-1 bg-[#F3ECE0] p-1 rounded-xl text-xs font-semibold mb-4">
+            <button
+              type="button"
+              onClick={() => {
+                setModoAuth('login')
+                setErrorAuth(null)
+                setMensajeAuth(null)
+              }}
+              className={`py-1.5 rounded-lg transition cursor-pointer ${
+                modoAuth === 'login'
+                  ? 'bg-white text-[#231F1B] shadow-2xs'
+                  : 'text-[#6B6156] hover:text-[#231F1B]'
+              }`}
+            >
+              Iniciar sesión
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setModoAuth('registro')
+                setErrorAuth(null)
+                setMensajeAuth(null)
+              }}
+              className={`py-1.5 rounded-lg transition cursor-pointer ${
+                modoAuth === 'registro'
+                  ? 'bg-white text-[#231F1B] shadow-2xs'
+                  : 'text-[#6B6156] hover:text-[#231F1B]'
+              }`}
+            >
+              Crear cuenta
+            </button>
+          </div>
+
+          <form onSubmit={handleSubmitEmailAuth} className="space-y-3 text-left">
+            <div>
+              <label htmlFor="auth-email" className="block text-xs font-medium text-[#4A4238] mb-1">
+                Correo electrónico
+              </label>
+              <input
+                id="auth-email"
+                type="email"
+                autoComplete="email"
+                required
+                value={emailAuth}
+                onChange={(e) => setEmailAuth(e.target.value)}
+                placeholder="tu@correo.com"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#DCD2BE] rounded-xl text-xs text-[#231F1B] placeholder:text-[#9A8F82] focus:outline-none focus:border-[#1F4D3B]"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="auth-password"
+                className="block text-xs font-medium text-[#4A4238] mb-1"
+              >
+                Contraseña
+              </label>
+              <input
+                id="auth-password"
+                type="password"
+                autoComplete={modoAuth === 'login' ? 'current-password' : 'new-password'}
+                required
+                minLength={6}
+                value={passwordAuth}
+                onChange={(e) => setPasswordAuth(e.target.value)}
+                placeholder={modoAuth === 'registro' ? 'Mínimo 6 caracteres' : '••••••••'}
+                className="w-full px-3.5 py-2.5 bg-white border border-[#DCD2BE] rounded-xl text-xs text-[#231F1B] placeholder:text-[#9A8F82] focus:outline-none focus:border-[#1F4D3B]"
+              />
+            </div>
+
+            {errorAuth && (
+              <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+                {errorAuth}
+              </p>
+            )}
+
+            {mensajeAuth && (
+              <p className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
+                {mensajeAuth}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={enviandoAuth}
+              className="w-full py-2.5 px-4 bg-[#231F1B] hover:bg-[#38312B] text-[#FFFDF9] font-medium rounded-xl text-xs transition cursor-pointer disabled:opacity-50"
+            >
+              {enviandoAuth
+                ? modoAuth === 'login'
+                  ? 'Entrando...'
+                  : 'Creando cuenta...'
+                : modoAuth === 'login'
+                ? 'Entrar con correo'
+                : 'Registrarme con correo'}
+            </button>
+
+            {modoAuth === 'login' && (
+              <div className="text-center pt-0.5">
+                <button
+                  type="button"
+                  onClick={handleResetPassword}
+                  disabled={enviandoAuth}
+                  className="text-[11px] text-[#5C5349] hover:text-[#1F4D3B] underline underline-offset-2 cursor-pointer disabled:opacity-50"
+                >
+                  ¿Has olvidado tu contraseña?
+                </button>
+              </div>
+            )}
+          </form>
 
           <p className="text-[11px] text-[#7D7267] mt-5 leading-relaxed">
             {t.login.aceptoPre}
@@ -501,704 +735,714 @@
     )
   }
 
-    return (
-      <div className="min-h-screen bg-stone-50 pb-24">
-        <header className="bg-white border-b border-stone-200 sticky top-0 z-20">
-          <div className="max-w-3xl mx-auto px-3 sm:px-4 h-14 flex items-center justify-between gap-2 relative">
-            <div className="flex items-center gap-2 font-bold text-stone-900 text-base sm:text-lg min-w-0">
-              <img
-                src="/logo.png"
-                alt="Exlibris"
-                className="w-8 h-8 rounded-lg object-cover shrink-0 border border-stone-200/80"
-              />
-              <span className="truncate">Exlibris</span>
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                data-tour="tour-perfil"
-                onClick={() => {
-                  setMenuAbierto(false)
-                  setShowPerfil(true)
-                }}
-                className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-stone-700 hover:bg-stone-100 border border-stone-200/80 flex items-center gap-1.5 cursor-pointer"
-                title={t.common.editarPerfilTitle}
-              >
-                <UserCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
-                <span className="max-w-[110px] sm:max-w-[150px] truncate">
-                  {aliasUsuario || t.common.miPerfil}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setMenuAbierto((prev) => !prev)}
-                aria-expanded={menuAbierto}
-                aria-label={t.common.menuOpcionesTitle}
-                title={t.common.menuOpcionesTitle}
-                className={`p-2 rounded-lg border transition cursor-pointer ${
-                  menuAbierto
-                    ? 'bg-stone-900 text-white border-stone-900'
-                    : 'text-stone-700 bg-white hover:bg-stone-100 border-stone-200/80'
-                }`}
-              >
-                {menuAbierto ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-              </button>
-            </div>
-
-            {menuAbierto && (
-              <>
-                <div
-                  className="fixed inset-0 z-20"
-                  onClick={() => setMenuAbierto(false)}
-                  aria-hidden="true"
-                />
-                <div className="absolute right-3 sm:right-4 top-16 w-72 bg-white border border-stone-200 rounded-2xl shadow-xl p-2 z-30 space-y-1">
-                  <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-stone-50">
-                    <span className="text-xs font-medium text-stone-600">
-                      {t.common.idiomaLabel}
-                    </span>
-                    <SelectorIdioma />
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuAbierto(false)
-                      setVerGuiaManual(true)
-                    }}
-                    className="w-full px-3 py-2.5 rounded-xl text-left text-xs font-medium text-stone-700 hover:bg-stone-100 flex items-center gap-2.5 cursor-pointer transition"
-                  >
-                    <Compass className="w-4 h-4 text-emerald-700 shrink-0" />
-                    <span>{t.common.verTour}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await handleActivarNotificaciones()
-                      setMenuAbierto(false)
-                    }}
-                    disabled={activandoPush}
-                    className="w-full px-3 py-2.5 rounded-xl text-left text-xs font-medium text-stone-700 hover:bg-stone-100 flex items-center justify-between gap-2 cursor-pointer transition disabled:opacity-50"
-                  >
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      {pushActivo ? (
-                        <BellRing className="w-4 h-4 text-emerald-700 shrink-0" />
-                      ) : (
-                        <Bell className="w-4 h-4 text-amber-600 shrink-0" />
-                      )}
-                      <span className="truncate">
-                        {activandoPush
-                          ? t.common.activandoNotificacionesLabel
-                          : pushActivo
-                          ? t.common.notificacionesActivadasLabel
-                          : t.common.activarNotificacionesLabel}
-                      </span>
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuAbierto(false)
-                      setShowFeedback(true)
-                    }}
-                    className="w-full px-3 py-2.5 rounded-xl text-left text-xs font-medium text-stone-700 hover:bg-stone-100 flex items-center gap-2.5 cursor-pointer transition"
-                  >
-                    <MessageSquarePlus className="w-4 h-4 text-stone-500 shrink-0" />
-                    <span className="truncate">{t.common.feedbackTitle}</span>
-                  </button>
-
-                  <div className="border-t border-stone-100 pt-1 mt-1">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        setMenuAbierto(false)
-                        await handleLogout()
-                      }}
-                      className="w-full px-3 py-2.5 rounded-xl text-left text-xs font-medium text-red-600 hover:bg-red-50 flex items-center gap-2.5 cursor-pointer transition"
-                    >
-                      <LogOut className="w-4 h-4 shrink-0" />
-                      <span>{t.common.cerrarSesion}</span>
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-        </header>
-
-        <main className="max-w-3xl mx-auto px-4 pt-5">
-          <InstalarAppBanner />
-          {tab === 'estanteria' && (
-            <>
-              <div className="flex items-center justify-between gap-2 mb-4">
-                <div className="min-w-0">
-                  <h1 className="text-lg font-bold text-stone-900 truncate">{t.estanteria.titulo}</h1>
-                  <p className="text-xs text-stone-500 truncate">
-                    {misLibros.length}{' '}
-                    {misLibros.length === 1
-                      ? t.estanteria.ejemplarSingular
-                      : t.estanteria.ejemplarPlural}
-                    {misLibros.length > 0 && (
-                      <span>
-                        {' '}
-                        · {resumenContadores.disponibles} {t.estanteria.enCasa}
-                        {resumenContadores.prestados > 0 &&
-                          ` · ${resumenContadores.prestados} ${t.estanteria.prestados}`}
-                      </span>
-                    )}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setShowCompartirEstanteria(true)}
-                    className="py-2 px-3 bg-white hover:bg-stone-100 text-stone-800 border border-stone-200 font-medium rounded-xl text-xs flex items-center gap-1.5 shadow-2xs transition cursor-pointer"
-                  >
-                    <QrCode className="w-4 h-4 text-emerald-700" />
-                    <span className="hidden sm:inline">Compartir</span>
-                  </button>
-
-                  <button
-                    data-tour="tour-anadir-libro"
-                    onClick={() => setShowScanner(true)}
-                    className="py-2 px-3.5 bg-emerald-700 hover:bg-emerald-800 text-white font-medium rounded-xl text-xs flex items-center gap-1.5 shadow-sm transition cursor-pointer"
-                  >
-                    <ScanBarcode className="w-4 h-4" />
-                    <span>{t.estanteria.escanearIsbn}</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-1.5 bg-stone-200/70 p-1 rounded-xl text-xs font-semibold mb-4">
-                <button
-                  type="button"
-                  onClick={() => setSubTabEstanteria('propios')}
-                  className={`py-1.5 rounded-lg transition cursor-pointer ${
-                    subTabEstanteria === 'propios'
-                      ? 'bg-white text-stone-900 shadow-2xs'
-                      : 'text-stone-600 hover:text-stone-900'
-                  }`}
-                >
-                  {t.estanteria.misLibros} ({misLibros.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSubTabEstanteria('deseos')}
-                  className={`py-1.5 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer ${
-                    subTabEstanteria === 'deseos'
-                      ? 'bg-white text-stone-900 shadow-2xs'
-                      : 'text-stone-600 hover:text-stone-900'
-                  }`}
-                >
-                  <Bookmark className="w-3.5 h-3.5 text-amber-600" />
-                  <span>
-                    {t.estanteria.meLoApunto} ({listaDeseos.length})
-                  </span>
-                </button>
-              </div>
-
-              {subTabEstanteria === 'deseos' ? (
-                listaDeseos.length === 0 ? (
-                  <div className="bg-white border border-dashed border-stone-300 rounded-2xl p-10 text-center">
-                    <Bookmark className="w-10 h-10 text-stone-300 mx-auto mb-3" />
-                    <h2 className="font-semibold text-stone-800 mb-1 text-sm">
-                      {t.estanteria.deseosVaciaTitulo}
-                    </h2>
-                    <p className="text-xs text-stone-500 max-w-xs mx-auto">
-                      {t.estanteria.deseosVaciaDesc}
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
-                    {listaDeseos.map((deseo) => {
-                      const disponibleAhora = deseo.estado_actual === 'disponible'
-                      return (
-                        <div
-                          key={deseo.id}
-                          className="bg-white rounded-xl border border-stone-200 p-3 flex items-center gap-3"
-                        >
-                          <div className="w-11 h-16 rounded-lg overflow-hidden bg-stone-100 shrink-0">
-                            <PortadaLibro
-                              src={deseo.portada_url}
-                              alt={deseo.titulo}
-                              isbn={deseo.isbn}
-                            />
-                          </div>
-
-                          <div className="flex-1 min-w-0">
-                            <h3 className="font-semibold text-stone-900 text-xs line-clamp-1">
-                              {deseo.titulo}
-                            </h3>
-                            <p className="text-[11px] text-stone-500 truncate mt-0.5">
-                              {deseo.autor}
-                            </p>
-                            <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                              {deseo.propietario_nombre && (
-                                <span className="text-[10px] text-stone-500">
-                                  {t.estanteria.dePropietario}{' '}
-                                  <strong className="text-stone-700">
-                                    {deseo.propietario_nombre}
-                                  </strong>
-                                </span>
-                              )}
-                              {deseo.estado_actual && (
-                                <span
-                                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                                    disponibleAhora
-                                      ? 'bg-emerald-100 text-emerald-800'
-                                      : 'bg-amber-100 text-amber-800'
-                                  }`}
-                                >
-                                  {disponibleAhora
-                                    ? t.estanteria.disponibleAhora
-                                    : t.estanteria.prestadoAhora}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {disponibleAhora && deseo.ejemplar_id && deseo.propietario_id && (
-                              <button
-                                type="button"
-                                onClick={() => pedirDesdeDeseos(deseo)}
-                                disabled={pidiendoDeseoId === deseo.id}
-                                className="py-1.5 px-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
-                              >
-                                <Send className="w-3 h-3" />
-                                <span>
-                                  {pidiendoDeseoId === deseo.id
-                                    ? t.estanteria.pidiendo
-                                    : t.estanteria.pedir}
-                                </span>
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => eliminarDeseo(deseo.id)}
-                              title={t.estanteria.quitarDeseoTitle}
-                              className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition cursor-pointer"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                )
-              ) : misLibros.length === 0 ? (
-                <div className="bg-white border border-dashed border-stone-300 rounded-2xl p-10 text-center">
-                  <BookOpen className="w-10 h-10 text-stone-300 mx-auto mb-3" />
-                  <h2 className="font-semibold text-stone-800 mb-1 text-sm">
-                    {t.estanteria.estanteriaVaciaTitulo}
-                  </h2>
-                  <p className="text-xs text-stone-500 mb-5 max-w-xs mx-auto">
-                    {t.estanteria.estanteriaVaciaDesc}
-                  </p>
-                  <button
-                    onClick={() => setShowScanner(true)}
-                    className="py-2 px-4 bg-stone-900 text-white text-xs font-medium rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4" />
-                    {t.estanteria.anadirPrimerLibro}
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-3.5">
-                  <div className="flex items-center gap-2">
-                    <div className="relative flex-1">
-                      <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="text"
-                        value={busquedaEstanteria}
-                        onChange={(e) => setBusquedaEstanteria(e.target.value)}
-                        placeholder={t.estanteria.buscarPlaceholder}
-                        className="w-full pl-9 pr-8 py-2 bg-white border border-stone-200 rounded-xl text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-emerald-600"
-                      />
-                      {busquedaEstanteria && (
-                        <button
-                          type="button"
-                          onClick={() => setBusquedaEstanteria('')}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 cursor-pointer"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="flex items-center bg-white border border-stone-200 rounded-xl p-0.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setVistaEstanteria('grid')}
-                        className={`p-1.5 rounded-lg transition cursor-pointer ${
-                          vistaEstanteria === 'grid'
-                            ? 'bg-emerald-700 text-white'
-                            : 'text-stone-500 hover:text-stone-800'
-                        }`}
-                        title={t.estanteria.vistaGridTitle}
-                      >
-                        <LayoutGrid className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setVistaEstanteria('lista')}
-                        className={`p-1.5 rounded-lg transition cursor-pointer ${
-                          vistaEstanteria === 'lista'
-                            ? 'bg-emerald-700 text-white'
-                            : 'text-stone-500 hover:text-stone-800'
-                        }`}
-                        title={t.estanteria.vistaListaTitle}
-                      >
-                        <List className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
-                      {(
-                        [
-                          { id: 'todos', label: `${t.estanteria.filtroTodos} (${misLibros.length})` },
-                          {
-                            id: 'disponible',
-                            label: `${t.estanteria.filtroEnCasa} (${resumenContadores.disponibles})`,
-                          },
-                          {
-                            id: 'prestado',
-                            label: `${t.estanteria.filtroPrestados} (${resumenContadores.prestados})`,
-                          },
-                        ] as const
-                      ).map((f) => (
-                        <button
-                          key={f.id}
-                          type="button"
-                          onClick={() => setEstadoFiltro(f.id)}
-                          className={`px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition cursor-pointer ${
-                            estadoFiltro === f.id
-                              ? 'bg-stone-900 text-white'
-                              : 'bg-white text-stone-600 border border-stone-200 hover:bg-stone-100'
-                          }`}
-                        >
-                          {f.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    {generosEstanteria.length > 2 && (
-                      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-                        {generosEstanteria.map((gen) => (
-                          <button
-                            key={gen}
-                            type="button"
-                            onClick={() => setGeneroFiltro(gen)}
-                            className={`px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap transition cursor-pointer ${
-                              generoFiltro === gen
-                                ? 'bg-emerald-700 text-white shadow-2xs'
-                                : 'bg-stone-200/70 text-stone-700 hover:bg-stone-200'
-                            }`}
-                          >
-                            {gen === 'Todos' ? t.estanteria.generoTodos : traducirGenero(gen)}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {librosFiltrados.length === 0 ? (
-                    <div className="bg-white border border-stone-200 rounded-2xl p-8 text-center">
-                      <p className="text-xs font-semibold text-stone-700">
-                        {t.estanteria.sinResultadosFiltro}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setBusquedaEstanteria('')
-                          setEstadoFiltro('todos')
-                          setGeneroFiltro('Todos')
-                        }}
-                        className="mt-3 px-3 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-lg text-xs font-medium cursor-pointer"
-                      >
-                        {t.estanteria.limpiarFiltros}
-                      </button>
-                    </div>
-                  ) : vistaEstanteria === 'grid' ? (
-                    <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-5 gap-2.5 sm:gap-3">
-                      {librosFiltrados.map((item) => (
-                        <div
-                          key={item.id}
-                          onClick={() => abrirDetalleLibro(item)}
-                          className="group bg-white rounded-xl border border-stone-200/90 overflow-hidden shadow-2xs flex flex-col cursor-pointer hover:border-emerald-500 hover:shadow-sm transition"
-                        >
-                          <div className="aspect-[2/3] bg-stone-100 relative overflow-hidden">
-                            <PortadaLibro
-                              src={item.libros_catalogo?.portada_url}
-                              alt={item.libros_catalogo?.titulo || 'Libro'}
-                              isbn={item.libros_catalogo?.isbn}
-                            />
-
-                            <div className="absolute top-1.5 left-1.5 flex flex-col gap-1">
-                              {item.libros_catalogo?.premios && (
-                                <span
-                                  title={item.libros_catalogo.premios}
-                                  className="bg-amber-400/95 text-amber-950 p-1 rounded-full shadow-xs"
-                                >
-                                  <Award className="w-2.5 h-2.5" />
-                                </span>
-                              )}
-                              {item.visible_local && (
-                                <span
-                                  title={t.estanteria.visibleBarrioTitle}
-                                  className="bg-sky-600/95 text-white p-1 rounded-full shadow-xs"
-                                >
-                                  <MapPin className="w-2.5 h-2.5" />
-                                </span>
-                              )}
-                            </div>
-
-                            {item.estado === 'disponible' ? (
-                              <span
-                                title={t.estanteria.disponibleEnCasaTitle}
-                                className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white shadow-xs"
-                              />
-                            ) : (
-                              <span
-                                className={`absolute bottom-1.5 inset-x-1.5 text-center text-[9px] font-bold py-0.5 px-1.5 rounded-md shadow-xs truncate ${
-                                  item.estado === 'prestado'
-                                    ? 'bg-blue-600/95 text-white'
-                                    : 'bg-amber-500/95 text-white'
-                                }`}
-                              >
-                                {item.estado === 'prestado'
-                                  ? t.estanteria.estadoPrestado
-                                  : t.estanteria.estadoNoDispCorto}
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="p-2 flex-1 flex flex-col justify-between">
-                            <h3 className="font-semibold text-stone-900 text-[11px] leading-snug line-clamp-2 group-hover:text-emerald-800 transition">
-                              {item.libros_catalogo?.titulo}
-                            </h3>
-                            <p className="text-[10px] text-stone-500 mt-0.5 truncate">
-                              {item.libros_catalogo?.autor}
-                            </p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      {librosFiltrados.map((item) => (
-                        <div
-                          key={item.id}
-                          onClick={() => abrirDetalleLibro(item)}
-                          className="bg-white rounded-xl border border-stone-200 p-2.5 flex items-center gap-3 cursor-pointer hover:border-emerald-500 transition"
-                        >
-                          <div className="w-11 h-16 rounded-lg overflow-hidden bg-stone-100 shrink-0 relative">
-                            <PortadaLibro
-                              src={item.libros_catalogo?.portada_url}
-                              alt={item.libros_catalogo?.titulo || 'Libro'}
-                              isbn={item.libros_catalogo?.isbn}
-                            />
-                          </div>
-
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-start justify-between gap-2">
-                              <h3 className="font-semibold text-stone-900 text-xs line-clamp-1">
-                                {item.libros_catalogo?.titulo}
-                              </h3>
-                              <span
-                                className={`shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                                  item.estado === 'disponible'
-                                    ? 'bg-emerald-100 text-emerald-800'
-                                    : item.estado === 'prestado'
-                                    ? 'bg-blue-100 text-blue-800'
-                                    : 'bg-amber-100 text-amber-800'
-                                }`}
-                              >
-                                {item.estado === 'disponible'
-                                  ? t.estanteria.estadoDisponible
-                                  : item.estado === 'prestado'
-                                  ? t.estanteria.estadoPrestado
-                                  : t.estanteria.estadoNoDisponible}
-                              </span>
-                            </div>
-
-                            <p className="text-[11px] text-stone-500 truncate mt-0.5">
-                              {item.libros_catalogo?.autor}
-                            </p>
-
-                            <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                              {item.libros_catalogo?.genero && (
-                                <span className="text-[10px] font-medium bg-stone-100 text-stone-600 px-2 py-0.5 rounded-md">
-                                  {traducirGenero(item.libros_catalogo.genero)}
-                                </span>
-                              )}
-                              {item.visible_local && (
-                                <span className="text-[10px] font-medium bg-sky-50 text-sky-700 px-2 py-0.5 rounded-md inline-flex items-center gap-1">
-                                  <MapPin className="w-2.5 h-2.5" />
-                                  {t.estanteria.badgeBarrio}
-                                </span>
-                              )}
-                              {item.libros_catalogo?.premios && (
-                                <span className="text-[10px] font-medium bg-amber-50 text-amber-800 px-2 py-0.5 rounded-md inline-flex items-center gap-1">
-                                  <Award className="w-2.5 h-2.5" />
-                                  {t.estanteria.badgePremiado}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </>
-          )}
-
-          {tab === 'clubes' && (
-            <ClubesTab userId={user.id} onSolicitado={() => cargarDatos(user.id)} />
-          )}
-          {tab === 'amigos' && (
-          <AmigosTab userId={user.id} onSolicitado={() => cargarDatos(user.id)} />
-          )}
-          {tab === 'barrio' && (
-            <ExplorarLocalTab
-              userId={user.id}
-              onAbrirPerfil={() => setShowPerfil(true)}
-              onSolicitado={() => cargarDatos(user.id)}
+  return (
+    <div className="min-h-screen bg-stone-50 pb-24">
+      <header className="bg-white border-b border-stone-200 sticky top-0 z-20">
+        <div className="max-w-3xl mx-auto px-3 sm:px-4 h-14 flex items-center justify-between gap-2 relative">
+          <div className="flex items-center gap-2 font-bold text-stone-900 text-base sm:text-lg min-w-0">
+            <img
+              src="/logo.png"
+              alt="Exlibris"
+              className="w-8 h-8 rounded-lg object-cover shrink-0 border border-stone-200/80"
             />
-          )}
+            <span className="truncate">Exlibris</span>
+          </div>
 
-          {tab === 'prestamos' && (
-            <PrestamosTab userId={user.id} onCambioEstado={() => cargarDatos(user.id)} />
-          )}
-        </main>
-
-        <nav className="fixed bottom-0 inset-x-0 bg-white border-t border-stone-200 z-20">
-          <div className="max-w-3xl mx-auto grid grid-cols-5 h-16">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
-              onClick={() => setTab('estanteria')}
-              className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium cursor-pointer ${
-                tab === 'estanteria' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
-              }`}
+              type="button"
+              data-tour="tour-perfil"
+              onClick={() => {
+                setMenuAbierto(false)
+                setShowPerfil(true)
+              }}
+              className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-stone-700 hover:bg-stone-100 border border-stone-200/80 flex items-center gap-1.5 cursor-pointer"
+              title={t.common.editarPerfilTitle}
             >
-              <BookOpen className="w-5 h-5" />
-              <span>{t.nav.estanteria}</span>
-            </button>
-
-            <button
-              data-tour="tour-tab-clubes"
-              onClick={() => setTab('clubes')}
-              className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium cursor-pointer ${
-                tab === 'clubes' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
-              }`}
-            >
-              <Users className="w-5 h-5" />
-              <span>{t.nav.clubes}</span>
+              <UserCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+              <span className="max-w-[110px] sm:max-w-[150px] truncate">
+                {aliasUsuario || t.common.miPerfil}
+              </span>
             </button>
 
             <button
               type="button"
-              onClick={() => setTab('amigos')}
-              className={`flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-medium cursor-pointer ${
-                tab === 'amigos' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
+              onClick={() => setMenuAbierto((prev) => !prev)}
+              aria-expanded={menuAbierto}
+              aria-label={t.common.menuOpcionesTitle}
+              title={t.common.menuOpcionesTitle}
+              className={`p-2 rounded-lg border transition cursor-pointer ${
+                menuAbierto
+                  ? 'bg-stone-900 text-white border-stone-900'
+                  : 'text-stone-700 bg-white hover:bg-stone-100 border-stone-200/80'
               }`}
             >
-              <UserPlus className="w-5 h-5" />
-              <span>Amigos</span>
-            </button>
-
-            <button
-              data-tour="tour-tab-barrio"
-              onClick={() => setTab('barrio')}
-              className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium cursor-pointer ${
-                tab === 'barrio' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
-              }`}
-            >
-              <MapPin className="w-5 h-5" />
-              <span>{t.nav.barrio}</span>
-            </button>
-
-            <button
-              data-tour="tour-tab-prestamos"
-              onClick={() => setTab('prestamos')}
-              className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium relative cursor-pointer ${
-                tab === 'prestamos' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
-              }`}
-            >
-              <div className="relative">
-                <ArrowLeftRight className="w-5 h-5" />
-                {notificacionesPrestamosCount > 0 && (
-                  <span className="absolute -top-1.5 -right-2.5 bg-red-600 text-white text-[9px] font-bold min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center shadow-xs">
-                    {notificacionesPrestamosCount > 99 ? '99+' : notificacionesPrestamosCount}
-                  </span>
-                )}
-              </div>
-              <span>{t.nav.prestamos}</span>
+              {menuAbierto ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
           </div>
-        </nav>
 
-        {showScanner && (
-          <IsbnScanner
+          {menuAbierto && (
+            <>
+              <div
+                className="fixed inset-0 z-20"
+                onClick={() => setMenuAbierto(false)}
+                aria-hidden="true"
+              />
+              <div className="absolute right-3 sm:right-4 top-16 w-72 bg-white border border-stone-200 rounded-2xl shadow-xl p-2 z-30 space-y-1">
+                <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-stone-50">
+                  <span className="text-xs font-medium text-stone-600">
+                    {t.common.idiomaLabel}
+                  </span>
+                  <SelectorIdioma />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuAbierto(false)
+                    setVerGuiaManual(true)
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl text-left text-xs font-medium text-stone-700 hover:bg-stone-100 flex items-center gap-2.5 cursor-pointer transition"
+                >
+                  <Compass className="w-4 h-4 text-emerald-700 shrink-0" />
+                  <span>{t.common.verTour}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await handleActivarNotificaciones()
+                    setMenuAbierto(false)
+                  }}
+                  disabled={activandoPush}
+                  className="w-full px-3 py-2.5 rounded-xl text-left text-xs font-medium text-stone-700 hover:bg-stone-100 flex items-center justify-between gap-2 cursor-pointer transition disabled:opacity-50"
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    {pushActivo ? (
+                      <BellRing className="w-4 h-4 text-emerald-700 shrink-0" />
+                    ) : (
+                      <Bell className="w-4 h-4 text-amber-600 shrink-0" />
+                    )}
+                    <span className="truncate">
+                      {activandoPush
+                        ? t.common.activandoNotificacionesLabel
+                        : pushActivo
+                        ? t.common.notificacionesActivadasLabel
+                        : t.common.activarNotificacionesLabel}
+                    </span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuAbierto(false)
+                    setShowFeedback(true)
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl text-left text-xs font-medium text-stone-700 hover:bg-stone-100 flex items-center gap-2.5 cursor-pointer transition"
+                >
+                  <MessageSquarePlus className="w-4 h-4 text-stone-500 shrink-0" />
+                  <span className="truncate">{t.common.feedbackTitle}</span>
+                </button>
+
+                <div className="border-t border-stone-100 pt-1 mt-1">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setMenuAbierto(false)
+                      await handleLogout()
+                    }}
+                    className="w-full px-3 py-2.5 rounded-xl text-left text-xs font-medium text-red-600 hover:bg-red-50 flex items-center gap-2.5 cursor-pointer transition"
+                  >
+                    <LogOut className="w-4 h-4 shrink-0" />
+                    <span>{t.common.cerrarSesion}</span>
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      </header>
+
+      <main className="max-w-3xl mx-auto px-4 pt-5">
+        <InstalarAppBanner />
+        {tab === 'estanteria' && (
+          <>
+            <div className="flex items-center justify-between gap-2 mb-4">
+              <div className="min-w-0">
+                <h1 className="text-lg font-bold text-stone-900 truncate">{t.estanteria.titulo}</h1>
+                <p className="text-xs text-stone-500 truncate">
+                  {misLibros.length}{' '}
+                  {misLibros.length === 1
+                    ? t.estanteria.ejemplarSingular
+                    : t.estanteria.ejemplarPlural}
+                  {misLibros.length > 0 && (
+                    <span>
+                      {' '}
+                      · {resumenContadores.disponibles} {t.estanteria.enCasa}
+                      {resumenContadores.prestados > 0 &&
+                        ` · ${resumenContadores.prestados} ${t.estanteria.prestados}`}
+                    </span>
+                  )}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowCompartirEstanteria(true)}
+                  className="py-2 px-3 bg-white hover:bg-stone-100 text-stone-800 border border-stone-200 font-medium rounded-xl text-xs flex items-center gap-1.5 shadow-2xs transition cursor-pointer"
+                >
+                  <QrCode className="w-4 h-4 text-emerald-700" />
+                  <span className="hidden sm:inline">Compartir</span>
+                </button>
+
+                <button
+                  data-tour="tour-anadir-libro"
+                  onClick={() => setShowScanner(true)}
+                  className="py-2 px-3.5 bg-emerald-700 hover:bg-emerald-800 text-white font-medium rounded-xl text-xs flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                >
+                  <ScanBarcode className="w-4 h-4" />
+                  <span>{t.estanteria.escanearIsbn}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5 bg-stone-200/70 p-1 rounded-xl text-xs font-semibold mb-4">
+              <button
+                type="button"
+                onClick={() => setSubTabEstanteria('propios')}
+                className={`py-1.5 rounded-lg transition cursor-pointer ${
+                  subTabEstanteria === 'propios'
+                    ? 'bg-white text-stone-900 shadow-2xs'
+                    : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                {t.estanteria.misLibros} ({misLibros.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubTabEstanteria('deseos')}
+                className={`py-1.5 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                  subTabEstanteria === 'deseos'
+                    ? 'bg-white text-stone-900 shadow-2xs'
+                    : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                <Bookmark className="w-3.5 h-3.5 text-amber-600" />
+                <span>
+                  {t.estanteria.meLoApunto} ({listaDeseos.length})
+                </span>
+              </button>
+            </div>
+
+            {subTabEstanteria === 'deseos' ? (
+              listaDeseos.length === 0 ? (
+                <div className="bg-white border border-dashed border-stone-300 rounded-2xl p-10 text-center">
+                  <Bookmark className="w-10 h-10 text-stone-300 mx-auto mb-3" />
+                  <h2 className="font-semibold text-stone-800 mb-1 text-sm">
+                    {t.estanteria.deseosVaciaTitulo}
+                  </h2>
+                  <p className="text-xs text-stone-500 max-w-xs mx-auto">
+                    {t.estanteria.deseosVaciaDesc}
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {listaDeseos.map((deseo) => {
+                    const disponibleAhora = deseo.estado_actual === 'disponible'
+                    return (
+                      <div
+                        key={deseo.id}
+                        className="bg-white rounded-xl border border-stone-200 p-3 flex items-center gap-3"
+                      >
+                        <div className="w-11 h-16 rounded-lg overflow-hidden bg-stone-100 shrink-0">
+                          <PortadaLibro
+                            src={deseo.portada_url}
+                            alt={deseo.titulo}
+                            isbn={deseo.isbn}
+                          />
+                        </div>
+
+                        <div className="flex-1 min-w-0">
+                          <h3 className="font-semibold text-stone-900 text-xs line-clamp-1">
+                            {deseo.titulo}
+                          </h3>
+                          <p className="text-[11px] text-stone-500 truncate mt-0.5">
+                            {deseo.autor}
+                          </p>
+                          <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                            {deseo.propietario_nombre && (
+                              <span className="text-[10px] text-stone-500">
+                                {t.estanteria.dePropietario}{' '}
+                                <strong className="text-stone-700">
+                                  {deseo.propietario_nombre}
+                                </strong>
+                              </span>
+                            )}
+                            {deseo.estado_actual && (
+                              <span
+                                className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                                  disponibleAhora
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : 'bg-amber-100 text-amber-800'
+                                }`}
+                              >
+                                {disponibleAhora
+                                  ? t.estanteria.disponibleAhora
+                                  : t.estanteria.prestadoAhora}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {disponibleAhora && deseo.ejemplar_id && deseo.propietario_id && (
+                            <button
+                              type="button"
+                              onClick={() => pedirDesdeDeseos(deseo)}
+                              disabled={pidiendoDeseoId === deseo.id}
+                              className="py-1.5 px-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                            >
+                              <Send className="w-3 h-3" />
+                              <span>
+                                {pidiendoDeseoId === deseo.id
+                                  ? t.estanteria.pidiendo
+                                  : t.estanteria.pedir}
+                              </span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => eliminarDeseo(deseo.id)}
+                            title={t.estanteria.quitarDeseoTitle}
+                            className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )
+            ) : misLibros.length === 0 ? (
+              <div className="bg-white border border-dashed border-stone-300 rounded-2xl p-10 text-center">
+                <BookOpen className="w-10 h-10 text-stone-300 mx-auto mb-3" />
+                <h2 className="font-semibold text-stone-800 mb-1 text-sm">
+                  {t.estanteria.estanteriaVaciaTitulo}
+                </h2>
+                <p className="text-xs text-stone-500 mb-5 max-w-xs mx-auto">
+                  {t.estanteria.estanteriaVaciaDesc}
+                </p>
+                <button
+                  onClick={() => setShowScanner(true)}
+                  className="py-2 px-4 bg-stone-900 text-white text-xs font-medium rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  {t.estanteria.anadirPrimerLibro}
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3.5">
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={busquedaEstanteria}
+                      onChange={(e) => setBusquedaEstanteria(e.target.value)}
+                      placeholder={t.estanteria.buscarPlaceholder}
+                      className="w-full pl-9 pr-8 py-2 bg-white border border-stone-200 rounded-xl text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-emerald-600"
+                    />
+                    {busquedaEstanteria && (
+                      <button
+                        type="button"
+                        onClick={() => setBusquedaEstanteria('')}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex items-center bg-white border border-stone-200 rounded-xl p-0.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setVistaEstanteria('grid')}
+                      className={`p-1.5 rounded-lg transition cursor-pointer ${
+                        vistaEstanteria === 'grid'
+                          ? 'bg-emerald-700 text-white'
+                          : 'text-stone-500 hover:text-stone-800'
+                      }`}
+                      title={t.estanteria.vistaGridTitle}
+                    >
+                      <LayoutGrid className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVistaEstanteria('lista')}
+                      className={`p-1.5 rounded-lg transition cursor-pointer ${
+                        vistaEstanteria === 'lista'
+                          ? 'bg-emerald-700 text-white'
+                          : 'text-stone-500 hover:text-stone-800'
+                      }`}
+                      title={t.estanteria.vistaListaTitle}
+                    >
+                      <List className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+                    {(
+                      [
+                        { id: 'todos', label: `${t.estanteria.filtroTodos} (${misLibros.length})` },
+                        {
+                          id: 'disponible',
+                          label: `${t.estanteria.filtroEnCasa} (${resumenContadores.disponibles})`,
+                        },
+                        {
+                          id: 'prestado',
+                          label: `${t.estanteria.filtroPrestados} (${resumenContadores.prestados})`,
+                        },
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setEstadoFiltro(f.id)}
+                        className={`px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition cursor-pointer ${
+                          estadoFiltro === f.id
+                            ? 'bg-stone-900 text-white'
+                            : 'bg-white text-stone-600 border border-stone-200 hover:bg-stone-100'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {generosEstanteria.length > 2 && (
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+                      {generosEstanteria.map((gen) => (
+                        <button
+                          key={gen}
+                          type="button"
+                          onClick={() => setGeneroFiltro(gen)}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap transition cursor-pointer ${
+                            generoFiltro === gen
+                              ? 'bg-emerald-700 text-white shadow-2xs'
+                              : 'bg-stone-200/70 text-stone-700 hover:bg-stone-200'
+                          }`}
+                        >
+                          {gen === 'Todos' ? t.estanteria.generoTodos : traducirGenero(gen)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {librosFiltrados.length === 0 ? (
+                  <div className="bg-white border border-stone-200 rounded-2xl p-8 text-center">
+                    <p className="text-xs font-semibold text-stone-700">
+                      {t.estanteria.sinResultadosFiltro}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBusquedaEstanteria('')
+                        setEstadoFiltro('todos')
+                        setGeneroFiltro('Todos')
+                      }}
+                      className="mt-3 px-3 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-lg text-xs font-medium cursor-pointer"
+                    >
+                      {t.estanteria.limpiarFiltros}
+                    </button>
+                  </div>
+                ) : vistaEstanteria === 'grid' ? (
+                  <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-5 gap-2.5 sm:gap-3">
+                    {librosFiltrados.map((item) => (
+                      <div
+                        key={item.id}
+                        onClick={() => abrirDetalleLibro(item)}
+                        className="group bg-white rounded-xl border border-stone-200/90 overflow-hidden shadow-2xs flex flex-col cursor-pointer hover:border-emerald-500 hover:shadow-sm transition"
+                      >
+                        <div className="aspect-[2/3] bg-stone-100 relative overflow-hidden">
+                          <PortadaLibro
+                            src={item.libros_catalogo?.portada_url}
+                            alt={item.libros_catalogo?.titulo || 'Libro'}
+                            isbn={item.libros_catalogo?.isbn}
+                          />
+
+                          <div className="absolute top-1.5 left-1.5 flex flex-col gap-1">
+                            {item.libros_catalogo?.premios && (
+                              <span
+                                title={item.libros_catalogo.premios}
+                                className="bg-amber-400/95 text-amber-950 p-1 rounded-full shadow-xs"
+                              >
+                                <Award className="w-2.5 h-2.5" />
+                              </span>
+                            )}
+                            {item.visible_local && (
+                              <span
+                                title={t.estanteria.visibleBarrioTitle}
+                                className="bg-sky-600/95 text-white p-1 rounded-full shadow-xs"
+                              >
+                                <MapPin className="w-2.5 h-2.5" />
+                              </span>
+                            )}
+                          </div>
+
+                          {item.estado === 'disponible' ? (
+                            <span
+                              title={t.estanteria.disponibleEnCasaTitle}
+                              className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white shadow-xs"
+                            />
+                          ) : (
+                            <span
+                              className={`absolute bottom-1.5 inset-x-1.5 text-center text-[9px] font-bold py-0.5 px-1.5 rounded-md shadow-xs truncate ${
+                                item.estado === 'prestado'
+                                  ? 'bg-blue-600/95 text-white'
+                                  : 'bg-amber-500/95 text-white'
+                              }`}
+                            >
+                              {item.estado === 'prestado'
+                                ? t.estanteria.estadoPrestado
+                                : t.estanteria.estadoNoDispCorto}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="p-2 flex-1 flex flex-col justify-between">
+                          <h3 className="font-semibold text-stone-900 text-[11px] leading-snug line-clamp-2 group-hover:text-emerald-800 transition">
+                            {item.libros_catalogo?.titulo}
+                          </h3>
+                          <p className="text-[10px] text-stone-500 mt-0.5 truncate">
+                            {item.libros_catalogo?.autor}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {librosFiltrados.map((item) => (
+                      <div
+                        key={item.id}
+                        onClick={() => abrirDetalleLibro(item)}
+                        className="bg-white rounded-xl border border-stone-200 p-2.5 flex items-center gap-3 cursor-pointer hover:border-emerald-500 transition"
+                      >
+                        <div className="w-11 h-16 rounded-lg overflow-hidden bg-stone-100 shrink-0 relative">
+                          <PortadaLibro
+                            src={item.libros_catalogo?.portada_url}
+                            alt={item.libros_catalogo?.titulo || 'Libro'}
+                            isbn={item.libros_catalogo?.isbn}
+                          />
+                        </div>
+
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-start justify-between gap-2">
+                            <h3 className="font-semibold text-stone-900 text-xs line-clamp-1">
+                              {item.libros_catalogo?.titulo}
+                            </h3>
+                            <span
+                              className={`shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                                item.estado === 'disponible'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : item.estado === 'prestado'
+                                  ? 'bg-blue-100 text-blue-800'
+                                  : 'bg-amber-100 text-amber-800'
+                              }`}
+                            >
+                              {item.estado === 'disponible'
+                                ? t.estanteria.estadoDisponible
+                                : item.estado === 'prestado'
+                                ? t.estanteria.estadoPrestado
+                                : t.estanteria.estadoNoDisponible}
+                            </span>
+                          </div>
+
+                          <p className="text-[11px] text-stone-500 truncate mt-0.5">
+                            {item.libros_catalogo?.autor}
+                          </p>
+
+                          <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                            {item.libros_catalogo?.genero && (
+                              <span className="text-[10px] font-medium bg-stone-100 text-stone-600 px-2 py-0.5 rounded-md">
+                                {traducirGenero(item.libros_catalogo.genero)}
+                              </span>
+                            )}
+                            {item.visible_local && (
+                              <span className="text-[10px] font-medium bg-sky-50 text-sky-700 px-2 py-0.5 rounded-md inline-flex items-center gap-1">
+                                <MapPin className="w-2.5 h-2.5" />
+                                {t.estanteria.badgeBarrio}
+                              </span>
+                            )}
+                            {item.libros_catalogo?.premios && (
+                              <span className="text-[10px] font-medium bg-amber-50 text-amber-800 px-2 py-0.5 rounded-md inline-flex items-center gap-1">
+                                <Award className="w-2.5 h-2.5" />
+                                {t.estanteria.badgePremiado}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </>
+        )}
+
+        {tab === 'clubes' && (
+          <ClubesTab
             userId={user.id}
-            onClose={() => setShowScanner(false)}
-            onBookAdded={() => cargarDatos(user.id)}
+            codigoInvitacionUrl={codigoClubPendiente}
+            onConsumirCodigoUrl={() => setCodigoClubPendiente(null)}
+            onSolicitado={() => cargarDatos(user.id)}
+          />
+        )}
+        {tab === 'amigos' && (
+          <AmigosTab
+            userId={user.id}
+            codigoAmigoUrl={codigoAmigoPendiente}
+            onConsumirCodigoUrl={() => setCodigoAmigoPendiente(null)}
+            onSolicitado={() => cargarDatos(user.id)}
+          />
+        )}
+        {tab === 'barrio' && (
+          <ExplorarLocalTab
+            userId={user.id}
+            onAbrirPerfil={() => setShowPerfil(true)}
+            onSolicitado={() => cargarDatos(user.id)}
           />
         )}
 
-        <LibroModal
-          libro={libroSeleccionado}
-          onClose={() => setLibroSeleccionado(null)}
-          onActualizado={() => cargarDatos(user.id)}
-        />
+        {tab === 'prestamos' && (
+          <PrestamosTab userId={user.id} onCambioEstado={() => cargarDatos(user.id)} />
+        )}
+      </main>
 
-        <PerfilModal
-          isOpen={showPerfil}
-          userId={user.id}
-          userEmail={user.email || ''}
-          defaultName={aliasUsuario}
-          onClose={() => setShowPerfil(false)}
-          onPerfilGuardado={(nuevoAlias) => setAliasUsuario(nuevoAlias)}
-        />
+      <nav className="fixed bottom-0 inset-x-0 bg-white border-t border-stone-200 z-20">
+        <div className="max-w-3xl mx-auto grid grid-cols-5 h-16">
+          <button
+            onClick={() => setTab('estanteria')}
+            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium cursor-pointer ${
+              tab === 'estanteria' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
+            }`}
+          >
+            <BookOpen className="w-5 h-5" />
+            <span>{t.nav.estanteria}</span>
+          </button>
 
-        <FeedbackModal
-          abierto={showFeedback}
-          onClose={() => setShowFeedback(false)}
-          userId={user.id}
-          nombreUsuario={aliasUsuario || user.email || t.common.usuarioFallback}
-          pantallaActual={etiquetasPantalla[tab]}
-        />
+          <button
+            data-tour="tour-tab-clubes"
+            onClick={() => setTab('clubes')}
+            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium cursor-pointer ${
+              tab === 'clubes' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
+            }`}
+          >
+            <Users className="w-5 h-5" />
+            <span>{t.nav.clubes}</span>
+          </button>
 
-        <TourGuia
+          <button
+            type="button"
+            onClick={() => setTab('amigos')}
+            className={`flex flex-col items-center justify-center gap-1 text-[10px] font-medium cursor-pointer ${
+              tab === 'amigos' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
+            }`}
+          >
+            <UserPlus className="w-5 h-5" />
+            <span className="truncate max-w-full px-1">{t.nav.amigos}</span>
+          </button>
+
+          <button
+            data-tour="tour-tab-barrio"
+            onClick={() => setTab('barrio')}
+            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium cursor-pointer ${
+              tab === 'barrio' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
+            }`}
+          >
+            <MapPin className="w-5 h-5" />
+            <span>{t.nav.barrio}</span>
+          </button>
+
+          <button
+            data-tour="tour-tab-prestamos"
+            onClick={() => setTab('prestamos')}
+            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium relative cursor-pointer ${
+              tab === 'prestamos' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
+            }`}
+          >
+            <div className="relative">
+              <ArrowLeftRight className="w-5 h-5" />
+              {notificacionesPrestamosCount > 0 && (
+                <span className="absolute -top-1.5 -right-2.5 bg-red-600 text-white text-[9px] font-bold min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center shadow-xs">
+                  {notificacionesPrestamosCount > 99 ? '99+' : notificacionesPrestamosCount}
+                </span>
+              )}
+            </div>
+            <span>{t.nav.prestamos}</span>
+          </button>
+        </div>
+      </nav>
+
+      {showScanner && (
+        <IsbnScanner
           userId={user.id}
-          abiertoManual={verGuiaManual}
-          onCerrarManual={() => setVerGuiaManual(false)}
-          onCambiarTab={(nuevaTab) => {
-            if (
-              nuevaTab === 'estanteria' ||
-              nuevaTab === 'clubes' ||
-              nuevaTab === 'barrio' ||
-              nuevaTab === 'prestamos'
-            ) {
-              setTab(nuevaTab)
-            }
-          }}
+          onClose={() => setShowScanner(false)}
+          onBookAdded={() => cargarDatos(user.id)}
         />
-        {showCompartirEstanteria && (
+      )}
+
+      <LibroModal
+        libro={libroSeleccionado}
+        onClose={() => setLibroSeleccionado(null)}
+        onActualizado={() => cargarDatos(user.id)}
+      />
+
+      <PerfilModal
+        isOpen={showPerfil}
+        userId={user.id}
+        userEmail={user.email || ''}
+        defaultName={aliasUsuario}
+        onClose={() => setShowPerfil(false)}
+        onPerfilGuardado={(nuevoAlias) => setAliasUsuario(nuevoAlias)}
+      />
+
+      <FeedbackModal
+        abierto={showFeedback}
+        onClose={() => setShowFeedback(false)}
+        userId={user.id}
+        nombreUsuario={aliasUsuario || user.email || t.common.usuarioFallback}
+        pantallaActual={etiquetasPantalla[tab]}
+      />
+
+      <TourGuia
+        userId={user.id}
+        abiertoManual={verGuiaManual}
+        onCerrarManual={() => setVerGuiaManual(false)}
+        onCambiarTab={(nuevaTab) => {
+          if (
+            nuevaTab === 'estanteria' ||
+            nuevaTab === 'clubes' ||
+            nuevaTab === 'barrio' ||
+            nuevaTab === 'prestamos'
+          ) {
+            setTab(nuevaTab)
+          }
+        }}
+      />
+      {showCompartirEstanteria && (
         <CompartirEstanteriaModal
           userId={user.id}
           onClose={() => setShowCompartirEstanteria(false)}
         />
-        )}
-        </div>
-    )
-  }
+      )}
+    </div>
+  )
+}

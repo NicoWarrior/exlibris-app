@@ -69,6 +69,8 @@ interface EjemplarAmigo {
 
 interface AmigosTabProps {
   userId: string
+  codigoAmigoUrl?: string | null
+  onConsumirCodigoUrl?: () => void
   onSolicitado: () => void
 }
 
@@ -78,7 +80,12 @@ function getBaseUrl(): string {
   return process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/$/, '') || origin
 }
 
-export default function AmigosTab({ userId, onSolicitado }: AmigosTabProps) {
+export default function AmigosTab({
+  userId,
+  codigoAmigoUrl,
+  onConsumirCodigoUrl,
+  onSolicitado,
+}: AmigosTabProps) {
   const { t, idioma } = useIdioma()
   const supabase = createClient()
 
@@ -294,20 +301,13 @@ export default function AmigosTab({ userId, onSolicitado }: AmigosTabProps) {
     }
   }, [supabase, userId, cargarLibrosDeAmigos])
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const params = new URLSearchParams(window.location.search)
-    const codigoUrl = params.get('amigo')
-    if (codigoUrl) {
-      setCodigoEntrada(codigoUrl.trim().toUpperCase())
-      setModalSolicitudUrlAbierto(true)
-
-      params.delete('amigo')
-      const nuevaQuery = params.toString()
-      const nuevaUrl = `${window.location.pathname}${nuevaQuery ? `?${nuevaQuery}` : ''}`
-      window.history.replaceState({}, '', nuevaUrl)
-    }
-  }, [])
+  // En AmigosTab
+useEffect(() => {
+  if (!codigoAmigoUrl) return
+  setCodigoEntrada(codigoAmigoUrl)
+  setModalSolicitudUrlAbierto(true)
+  onConsumirCodigoUrl?.()
+}, [codigoAmigoUrl, onConsumirCodigoUrl])
 
   useEffect(() => {
     cargarMiPerfil()

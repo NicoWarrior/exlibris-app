@@ -62,12 +62,20 @@ interface EjemplarClub {
   }
 }
 
+
 interface ClubesTabProps {
   userId: string
+  codigoInvitacionUrl?: string | null
+  onConsumirCodigoUrl?: () => void
   onSolicitado: () => void
 }
 
-export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
+export default function ClubesTab({
+  userId,
+  codigoInvitacionUrl,
+  onConsumirCodigoUrl,
+  onSolicitado,
+}: ClubesTabProps) {
   const { t, idioma } = useIdioma()
   const c = t.clubesTab
   const supabase = createClient()
@@ -95,6 +103,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
   const [modoFormulario, setModoFormulario] = useState<'ninguno' | 'crear' | 'unirse'>('ninguno')
   const [nombreNuevoClub, setNombreNuevoClub] = useState('')
   const [codigoUnirse, setCodigoUnirse] = useState('')
+  const [modalInvitacionAbierto, setModalInvitacionAbierto] = useState(false)
   const [procesando, setProcesando] = useState(false)
   const [copiado, setCopiado] = useState(false)
   const [menuCompartirAbierto, setMenuCompartirAbierto] = useState(false)
@@ -103,15 +112,12 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
   const [deseosIsbns, setDeseosIsbns] = useState<Set<string>>(new Set())
   const [guardandoDeseoId, setGuardandoDeseoId] = useState<string | null>(null)
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const params = new URLSearchParams(window.location.search)
-    const codigoUrl = params.get('unirse')
-    if (codigoUrl) {
-      setCodigoUnirse(codigoUrl.trim().toUpperCase())
-      setModoFormulario('unirse')
-    }
-  }, [])
+ useEffect(() => {
+  if (!codigoInvitacionUrl) return
+  setCodigoUnirse(codigoInvitacionUrl)
+  setModalInvitacionAbierto(true)
+  onConsumirCodigoUrl?.()
+}, [codigoInvitacionUrl, onConsumirCodigoUrl])
 
   const cargarMisDeseos = useCallback(async () => {
     const { data } = await supabase
@@ -391,9 +397,8 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
     setClubActivo(nuevoClub)
   }
 
-  const unirseAClub = async (e: React.FormEvent) => {
-    e.preventDefault()
-    const cleanCode = codigoUnirse.trim().toUpperCase()
+  const ejecutarUnionAClub = async (codigoRaw: string) => {
+    const cleanCode = codigoRaw.trim().toUpperCase()
     if (!cleanCode || procesando) return
     setProcesando(true)
 
@@ -423,10 +428,16 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
 
     setCodigoUnirse('')
     setModoFormulario('ninguno')
+    setModalInvitacionAbierto(false)
     setProcesando(false)
     await cargarMisClubes()
     setClubActivo(clubEncontrado)
   }
+
+const unirseAClub = async (e: React.FormEvent) => {
+  e.preventDefault()
+  await ejecutarUnionAClub(codigoUnirse)
+}
 
   const toggleDeseo = async (ejemplar: EjemplarClub) => {
     if (guardandoDeseoId) return
@@ -513,6 +524,9 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
 
     const origenTexto = `${c.dentroDelClubPre}${nombreClub}${c.dentroDelClubPost}`
     const tituloAviso = `${c.nuevaPeticionEn} ${nombreClub}`
+    const baseUrl =
+      process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/$/, '') ||
+      (typeof window !== 'undefined' ? window.location.origin : 'https://www.exlibrislectura.com')
     const cuerpoEmail = [
       `${nombreLimpio} ${c.quiereLeerPre}${tituloLibro}${c.quiereLeerPost}${origenTexto}.`,
       c.emailLinea2,
@@ -531,7 +545,7 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
         asunto: `Exlibris · ${nombreLimpio} ${c.quiereLeerPre}${tituloLibro}${c.quiereLeerPost}`,
         titulo: tituloAviso,
         cuerpo: cuerpoEmail,
-        url: 'https://exlibris-app.vercel.app',
+        url: baseUrl,
       }),
     ])
 
@@ -548,14 +562,16 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
   }
 
   const generarDatosInvitacion = () => {
-    if (!clubActivo) return { url: '', texto: '', asunto: '' }
-    const origin =
-      typeof window !== 'undefined' ? window.location.origin : 'https://exlibris-app.vercel.app'
-    const url = `${origin}/?unirse=${clubActivo.codigo_invitacion}`
-    const asunto = `${c.invitacionAsuntoPre}${clubActivo.nombre}${c.invitacionAsuntoPost}`
-    const texto = `${c.invitacionSaludoPre}${clubActivo.nombre}${c.invitacionSaludoPost} ${clubActivo.codigo_invitacion}\n${c.invitacionEntraAqui} ${url}`
-    return { url, texto, asunto }
-  }
+  if (!clubActivo) return { url: '', texto: '', asunto: '' }
+  const origin =
+    typeof window !== 'undefined' ? window.location.origin : 'https://www.exlibrislectura.com'
+  const baseUrl =
+    process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/$/, '') || origin
+  const url = `${baseUrl}/?unirse=${clubActivo.codigo_invitacion}`
+  const asunto = `${c.invitacionAsuntoPre}${clubActivo.nombre}${c.invitacionAsuntoPost}`
+  const texto = `${c.invitacionSaludoPre}${clubActivo.nombre}${c.invitacionSaludoPost} ${clubActivo.codigo_invitacion}\n${c.invitacionEntraAqui} ${url}`
+  return { url, texto, asunto }
+}
 
   const compartirClubNativo = async () => {
     if (!clubActivo) return
@@ -1428,6 +1444,67 @@ export default function ClubesTab({ userId, onSolicitado }: ClubesTabProps) {
         }}
         onActualizado={() => clubActivo && cargarLibrosDelClub(clubActivo.id)}
       />
+
+      {modalInvitacionAbierto && (
+  <div
+    className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"
+    onClick={() => setModalInvitacionAbierto(false)}
+  >
+    <div
+      className="bg-white w-full max-w-sm rounded-2xl border border-stone-200 shadow-xl p-5 space-y-4"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 shrink-0">
+            <Users className="w-4 h-4" />
+          </div>
+          <div>
+            <h2 className="text-sm font-bold text-stone-900">
+              ¿Te quieres unir al grupo?
+            </h2>
+            <p className="text-xs text-stone-500">
+              Te han invitado a compartir lecturas en Exlibris.
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setModalInvitacionAbierto(false)}
+          className="p-1 text-stone-400 hover:text-stone-700 rounded-lg cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <div className="bg-stone-50 border border-stone-200 rounded-xl px-3.5 py-2.5 flex items-center justify-between">
+        <span className="text-xs text-stone-500">Código de invitación</span>
+        <span className="font-mono text-xs font-bold tracking-wider text-stone-900">
+          {codigoUnirse}
+        </span>
+      </div>
+
+      <div className="flex items-center justify-end gap-2 pt-1">
+        <button
+          type="button"
+          disabled={procesando}
+          onClick={() => setModalInvitacionAbierto(false)}
+          className="px-3.5 py-2 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 text-xs font-semibold text-stone-700 cursor-pointer"
+        >
+          Cancelar
+        </button>
+        <button
+          type="button"
+          disabled={procesando}
+          onClick={() => ejecutarUnionAClub(codigoUnirse)}
+          className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+        >
+          {procesando ? 'Uniéndome...' : 'Unirme al grupo'}
+        </button>
+      </div>
+    </div>
+  </div>
+)}
     </div>
   )
 }
