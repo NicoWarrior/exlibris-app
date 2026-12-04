@@ -890,6 +890,7 @@ export default function Home() {
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
+                  data-tour="tour-compartir-estanteria"
                   onClick={() => setShowCompartirEstanteria(true)}
                   className="py-2 px-3 bg-white hover:bg-stone-100 text-stone-800 border border-stone-200 font-medium rounded-xl text-xs flex items-center gap-1.5 shadow-2xs transition cursor-pointer"
                 >
@@ -1351,6 +1352,7 @@ export default function Home() {
 
           <button
             type="button"
+            data-tour="tour-tab-amigos"
             onClick={() => setTab('amigos')}
             className={`flex flex-col items-center justify-center gap-1 text-[10px] font-medium cursor-pointer ${
               tab === 'amigos' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
@@ -1426,16 +1428,17 @@ export default function Home() {
         userId={user.id}
         abiertoManual={verGuiaManual}
         onCerrarManual={() => setVerGuiaManual(false)}
-        onCambiarTab={(nuevaTab) => {
-          if (
-            nuevaTab === 'estanteria' ||
-            nuevaTab === 'clubes' ||
-            nuevaTab === 'barrio' ||
-            nuevaTab === 'prestamos'
-          ) {
-            setTab(nuevaTab)
-          }
-        }}
+        onCambiarTab={(tab) => {
+            if (
+              tab === 'estanteria' ||
+              tab === 'amigos' ||
+              tab === 'clubes' ||
+              tab === 'barrio' ||
+              tab === 'prestamos'
+            ) {
+              setTab(tab)
+            }
+          }}
       />
       {showCompartirEstanteria && (
         <CompartirEstanteriaModal
