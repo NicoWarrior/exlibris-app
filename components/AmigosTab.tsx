@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { createClient } from '@/utils/supabase/client'
 import { enviarNotificacionPush } from '@/utils/notificaciones'
@@ -13,6 +13,7 @@ import {
   Bookmark,
   BookmarkCheck,
   Check,
+  Clock,
   Copy,
   KeyRound,
   LayoutGrid,
@@ -99,6 +100,11 @@ export default function AmigosTab({ userId, onSolicitado }: AmigosTabProps) {
 
   const [amistades, setAmistades] = useState<AmistadRow[]>([])
   const [perfilesMap, setPerfilesMap] = useState<Record<string, PerfilAmigo>>({})
+  const perfilesRef = useRef<Record<string, PerfilAmigo>>({})
+  useEffect(() => {
+    perfilesRef.current = perfilesMap
+  }, [perfilesMap])
+
   const [librosAmigos, setLibrosAmigos] = useState<EjemplarAmigo[]>([])
   const [cargando, setCargando] = useState(true)
   const [cargandoLibros, setCargandoLibros] = useState(false)
@@ -111,6 +117,7 @@ export default function AmigosTab({ userId, onSolicitado }: AmigosTabProps) {
   const [libroSeleccionado, setLibroSeleccionado] = useState<LibroDetalle | null>(null)
 
   const [solicitandoId, setSolicitandoId] = useState<string | null>(null)
+  const [ejemplaresSolicitados, setEjemplaresSolicitados] = useState<Set<string>>(new Set())
   const [deseosIsbns, setDeseosIsbns] = useState<Set<string>>(new Set())
   const [guardandoDeseoId, setGuardandoDeseoId] = useState<string | null>(null)
 
@@ -138,129 +145,154 @@ export default function AmigosTab({ userId, onSolicitado }: AmigosTabProps) {
     }
   }, [supabase, userId])
 
+  const cargarMisSolicitudesActivas = useCallback(async () => {
+    const { data } = await supabase
+      .from('prestamos')
+      .select('ejemplar_id')
+      .eq('lector_id', userId)
+      .in('estado', ['solicitado', 'aceptado', 'entregado'])
+
+    if (data) {
+      setEjemplaresSolicitados(new Set(data.map((p) => p.ejemplar_id)))
+    }
+  }, [supabase, userId])
+
   const cargarLibrosDeAmigos = useCallback(
     async (idsAmigos: string[], mapaPerfiles: Record<string, PerfilAmigo>) => {
       if (idsAmigos.length === 0) {
-        setLibrosAmigos([])
-        return
-      }
-
-      setCargandoLibros(true)
-      const { data: ejemplaresData } = await supabase
-        .from('ejemplares')
-        .select('id, isbn, estado, propietario_id')
-        .in('propietario_id', idsAmigos)
-        .eq('visible_amigos', true)
-        .in('estado', ['disponible', 'prestado'])
-
-      if (!ejemplaresData || ejemplaresData.length === 0) {
         setLibrosAmigos([])
         setCargandoLibros(false)
         return
       }
 
-      const isbns = Array.from(new Set(ejemplaresData.map((e) => e.isbn)))
-      const [{ data: catalogoData }, { data: resenasData }] = await Promise.all([
-        supabase
-          .from('libros_catalogo')
-          .select('isbn, titulo, autor, portada_url, genero, sinopsis, premios')
-          .in('isbn', isbns),
-        supabase.from('resenas_libro').select('isbn, puntuacion').in('isbn', isbns),
-      ])
+      setCargandoLibros(true)
+      try {
+        const { data: ejemplaresData, error } = await supabase
+          .from('ejemplares')
+          .select('id, isbn, estado, propietario_id')
+          .in('propietario_id', idsAmigos)
+          .eq('visible_amigos', true)
+          .in('estado', ['disponible', 'prestado'])
 
-      const lista: EjemplarAmigo[] = ejemplaresData.map((ej) => {
-        const perfil = mapaPerfiles[ej.propietario_id]
-        const resenasLibro = resenasData?.filter((r) => r.isbn === ej.isbn) || []
-        const media =
-          resenasLibro.length > 0
-            ? (
-                resenasLibro.reduce((acc, r) => acc + r.puntuacion, 0) / resenasLibro.length
-              ).toFixed(1)
-            : null
-
-        return {
-          id: ej.id,
-          isbn: ej.isbn,
-          estado: ej.estado,
-          propietario_id: ej.propietario_id,
-          propietario_nombre:
-            perfil?.nombre ||
-            perfil?.nombre_usuario ||
-            `Lector ${ej.propietario_id.slice(0, 4)}`,
-          resenas_count: resenasLibro.length,
-          media_estrellas: media,
-          libros_catalogo: catalogoData?.find((cat) => cat.isbn === ej.isbn) || {
-            isbn: ej.isbn,
-            titulo: `ISBN: ${ej.isbn}`,
-            autor: 'Sin datos de catálogo',
-            portada_url: '',
-            genero: 'Otros',
-            sinopsis: null,
-            premios: null,
-          },
+        if (error || !ejemplaresData || ejemplaresData.length === 0) {
+          setLibrosAmigos([])
+          return
         }
-      })
 
-      lista.sort((a, b) => {
-        const dispA = a.estado === 'disponible' ? 0 : 1
-        const dispB = b.estado === 'disponible' ? 0 : 1
-        if (dispA !== dispB) return dispA - dispB
-        return (a.libros_catalogo?.titulo || '').localeCompare(
-          b.libros_catalogo?.titulo || '',
-          idioma,
-          { sensitivity: 'base' }
-        )
-      })
+        const isbns = Array.from(new Set(ejemplaresData.map((e) => e.isbn)))
+        const [{ data: catalogoData }, { data: resenasData }] = await Promise.all([
+          supabase
+            .from('libros_catalogo')
+            .select('isbn, titulo, autor, portada_url, genero, sinopsis, premios')
+            .in('isbn', isbns),
+          supabase.from('resenas_libro').select('isbn, puntuacion').in('isbn', isbns),
+        ])
 
-      setLibrosAmigos(lista)
-      setCargandoLibros(false)
+        const lista: EjemplarAmigo[] = ejemplaresData.map((ej) => {
+          const perfil = mapaPerfiles[ej.propietario_id]
+          const resenasLibro = resenasData?.filter((r) => r.isbn === ej.isbn) || []
+          const media =
+            resenasLibro.length > 0
+              ? (
+                  resenasLibro.reduce((acc, r) => acc + r.puntuacion, 0) / resenasLibro.length
+                ).toFixed(1)
+              : null
+
+          return {
+            id: ej.id,
+            isbn: ej.isbn,
+            estado: ej.estado,
+            propietario_id: ej.propietario_id,
+            propietario_nombre:
+              perfil?.nombre ||
+              perfil?.nombre_usuario ||
+              `Lector ${ej.propietario_id.slice(0, 4)}`,
+            resenas_count: resenasLibro.length,
+            media_estrellas: media,
+            libros_catalogo: catalogoData?.find((cat) => cat.isbn === ej.isbn) || {
+              isbn: ej.isbn,
+              titulo: `ISBN: ${ej.isbn}`,
+              autor: 'Sin datos de catálogo',
+              portada_url: '',
+              genero: 'Otros',
+              sinopsis: null,
+              premios: null,
+            },
+          }
+        })
+
+        lista.sort((a, b) => {
+          const dispA = a.estado === 'disponible' ? 0 : 1
+          const dispB = b.estado === 'disponible' ? 0 : 1
+          if (dispA !== dispB) return dispA - dispB
+          return (a.libros_catalogo?.titulo || '').localeCompare(
+            b.libros_catalogo?.titulo || '',
+            idioma,
+            { sensitivity: 'base' }
+          )
+        })
+
+        setLibrosAmigos(lista)
+      } finally {
+        setCargandoLibros(false)
+      }
     },
     [supabase, idioma]
   )
 
   const cargarRedAmigos = useCallback(async () => {
     setCargando(true)
-    const { data: filas } = await supabase
-      .from('amistades')
-      .select('id, solicitante_id, receptor_id, estado, created_at')
-      .or(`solicitante_id.eq.${userId},receptor_id.eq.${userId}`)
-      .order('created_at', { ascending: false })
+    try {
+      const { data: filas, error } = await supabase
+        .from('amistades')
+        .select('id, solicitante_id, receptor_id, estado, created_at')
+        .or(`solicitante_id.eq.${userId},receptor_id.eq.${userId}`)
+        .order('created_at', { ascending: false })
 
-    const listaAmistades = (filas || []) as AmistadRow[]
-    setAmistades(listaAmistades)
+      if (error) {
+        setAmistades([])
+        setLibrosAmigos([])
+        return
+      }
 
-    const otrosIds = Array.from(
-      new Set(
-        listaAmistades.map((a) =>
-          a.solicitante_id === userId ? a.receptor_id : a.solicitante_id
+      const listaAmistades = (filas || []) as AmistadRow[]
+      setAmistades(listaAmistades)
+
+      const otrosIds = Array.from(
+        new Set(
+          listaAmistades.map((a) =>
+            a.solicitante_id === userId ? a.receptor_id : a.solicitante_id
+          )
         )
       )
-    )
 
-    let nuevoMapa: Record<string, PerfilAmigo> = {}
-    if (otrosIds.length > 0) {
-      const { data: perfilesData } = await supabase
-        .from('perfiles')
-        .select('id, nombre, nombre_usuario, avatar_url')
-        .in('id', otrosIds)
+      let nuevoMapa: Record<string, PerfilAmigo> = {}
+      if (otrosIds.length > 0) {
+        const { data: perfilesData } = await supabase
+          .from('perfiles')
+          .select('id, nombre, nombre_usuario, avatar_url')
+          .in('id', otrosIds)
 
-      if (perfilesData) {
-        nuevoMapa = perfilesData.reduce<Record<string, PerfilAmigo>>((acc, p) => {
-          acc[p.id] = p
-          return acc
-        }, {})
+        if (perfilesData) {
+          nuevoMapa = perfilesData.reduce<Record<string, PerfilAmigo>>((acc, p) => {
+            acc[p.id] = p
+            return acc
+          }, {})
+        }
       }
+
+      const mapaCombinado = { ...perfilesRef.current, ...nuevoMapa }
+      setPerfilesMap(mapaCombinado)
+
+      const idsAceptados = listaAmistades
+        .filter((a) => a.estado === 'aceptada')
+        .map((a) => (a.solicitante_id === userId ? a.receptor_id : a.solicitante_id))
+
+      await cargarLibrosDeAmigos(idsAceptados, mapaCombinado)
+    } finally {
+      setCargando(false)
     }
-
-    setPerfilesMap((prev) => ({ ...prev, ...nuevoMapa }))
-
-    const idsAceptados = listaAmistades
-      .filter((a) => a.estado === 'aceptada')
-      .map((a) => (a.solicitante_id === userId ? a.receptor_id : a.solicitante_id))
-
-    await cargarLibrosDeAmigos(idsAceptados, { ...perfilesMap, ...nuevoMapa })
-    setCargando(false)
-  }, [supabase, userId, cargarLibrosDeAmigos, perfilesMap])
+  }, [supabase, userId, cargarLibrosDeAmigos])
 
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -280,8 +312,9 @@ export default function AmigosTab({ userId, onSolicitado }: AmigosTabProps) {
   useEffect(() => {
     cargarMiPerfil()
     cargarMisDeseos()
+    cargarMisSolicitudesActivas()
     cargarRedAmigos()
-  }, [cargarMiPerfil, cargarMisDeseos, cargarRedAmigos])
+  }, [cargarMiPerfil, cargarMisDeseos, cargarMisSolicitudesActivas, cargarRedAmigos])
 
   const solicitudesRecibidas = useMemo(
     () => amistades.filter((a) => a.estado === 'pendiente' && a.receptor_id === userId),
@@ -504,54 +537,59 @@ export default function AmigosTab({ userId, onSolicitado }: AmigosTabProps) {
   }
 
   const solicitarPrestamoAmigo = async (item: EjemplarAmigo) => {
-    if (item.estado !== 'disponible' || solicitandoId) return
-    setSolicitandoId(item.id)
-
-    const { error } = await supabase.from('prestamos').insert({
-      ejemplar_id: item.id,
-      propietario_id: item.propietario_id,
-      lector_id: userId,
-      solicitante_id: userId,
-      club_id: null,
-      estado: 'solicitado',
-    })
-
-    if (error) {
-      setSolicitandoId(null)
-      alert(`No se pudo solicitar el préstamo: ${error.message}`)
+    if (item.estado !== 'disponible' || solicitandoId || ejemplaresSolicitados.has(item.id)) {
       return
     }
+    setSolicitandoId(item.id)
 
-    const { data: miPerfil } = await supabase
-      .from('perfiles')
-      .select('nombre, nombre_usuario')
-      .eq('id', userId)
-      .maybeSingle()
+    try {
+      const { error } = await supabase.from('prestamos').insert({
+        ejemplar_id: item.id,
+        propietario_id: item.propietario_id,
+        lector_id: userId,
+        club_id: null,
+        estado: 'solicitado',
+      })
 
-    const nombreLector =
-      miPerfil?.nombre?.trim() || miPerfil?.nombre_usuario?.trim() || 'Un amigo'
-    const tituloLibro = item.libros_catalogo.titulo
+      if (error) {
+        alert(`No se pudo solicitar el préstamo: ${error.message}`)
+        return
+      }
 
-    await Promise.allSettled([
-      enviarNotificacionPush({
-        destinatarioId: item.propietario_id,
-        titulo: 'Petición de libro de un amigo',
-        cuerpo: `${nombreLector} quiere leer "${tituloLibro}".`,
-        url: '/',
-      }),
-      enviarNotificacionEmail({
-        tipo: 'usuario',
-        destinatarioId: item.propietario_id,
-        asunto: `Exlibris · ${nombreLector} quiere leer "${tituloLibro}"`,
-        titulo: 'Petición de libro de un amigo',
-        cuerpo: `${nombreLector} ha solicitado leer "${tituloLibro}" desde vuestra red de amigos en Exlibris.`,
-        url: getBaseUrl(),
-      }),
-    ])
+      setEjemplaresSolicitados((prev) => new Set(prev).add(item.id))
 
-    setSolicitandoId(null)
-    alert(`Solicitud enviada a ${item.propietario_nombre}.`)
-    onSolicitado()
+      const { data: miPerfil } = await supabase
+        .from('perfiles')
+        .select('nombre, nombre_usuario')
+        .eq('id', userId)
+        .maybeSingle()
+
+      const nombreLector =
+        miPerfil?.nombre?.trim() || miPerfil?.nombre_usuario?.trim() || 'Un amigo'
+      const tituloLibro = item.libros_catalogo.titulo
+
+      await Promise.allSettled([
+        enviarNotificacionPush({
+          destinatarioId: item.propietario_id,
+          titulo: 'Petición de libro de un amigo',
+          cuerpo: `${nombreLector} quiere leer "${tituloLibro}".`,
+          url: '/',
+        }),
+        enviarNotificacionEmail({
+          tipo: 'usuario',
+          destinatarioId: item.propietario_id,
+          asunto: `Exlibris · ${nombreLector} quiere leer "${tituloLibro}"`,
+          titulo: 'Petición de libro de un amigo',
+          cuerpo: `${nombreLector} ha solicitado leer "${tituloLibro}" desde vuestra red de amigos en Exlibris.`,
+          url: getBaseUrl(),
+        }),
+      ])
+
+      alert(`Solicitud enviada a ${item.propietario_nombre}.`)
+      onSolicitado()
+    } finally {
+      setSolicitandoId(null)
+    }
   }
 
   const abrirDetalle = (item: EjemplarAmigo) => {
@@ -1020,91 +1058,99 @@ export default function AmigosTab({ userId, onSolicitado }: AmigosTabProps) {
             </div>
           ) : vista === 'grid' ? (
             <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2.5 sm:gap-3">
-              {librosFiltrados.map((item) => (
-                <div
-                  key={item.id}
-                  onClick={() => abrirDetalle(item)}
-                  className="group bg-white rounded-xl border border-stone-200/90 overflow-hidden shadow-2xs flex flex-col cursor-pointer hover:border-emerald-500 transition"
-                >
-                  <div className="aspect-[2/3] bg-stone-100 relative overflow-hidden">
-                    <PortadaLibro
-                      src={item.libros_catalogo?.portada_url}
-                      alt={item.libros_catalogo?.titulo || 'Libro'}
-                      isbn={item.isbn}
-                    />
-                    {item.libros_catalogo?.premios && (
-                      <span className="absolute top-1.5 left-1.5 bg-amber-400/95 text-amber-950 p-1 rounded-full">
-                        <Award className="w-2.5 h-2.5" />
-                      </span>
-                    )}
-                    {item.estado === 'disponible' ? (
-                      <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white" />
-                    ) : (
-                      <span className="absolute top-1.5 right-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-blue-600/95 text-white">
-                        Prestado
-                      </span>
-                    )}
-                    {item.media_estrellas && (
-                      <span className="absolute bottom-1.5 left-1.5 bg-stone-900/85 text-white text-[9px] font-semibold px-1.5 py-0.5 rounded-md flex items-center gap-0.5">
-                        <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
-                        <span>{item.media_estrellas}</span>
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="p-2 flex-1 flex flex-col justify-between gap-1.5">
-                    <div>
-                      <h3 className="font-semibold text-stone-900 text-[11px] leading-snug line-clamp-2">
-                        {item.libros_catalogo?.titulo}
-                      </h3>
-                      <p className="text-[10px] text-stone-500 mt-0.5 truncate">
-                        De <strong className="text-stone-700">{item.propietario_nombre}</strong>
-                      </p>
+              {librosFiltrados.map((item) => {
+                const yaSolicitado = ejemplaresSolicitados.has(item.id)
+                return (
+                  <div
+                    key={item.id}
+                    onClick={() => abrirDetalle(item)}
+                    className="group bg-white rounded-xl border border-stone-200/90 overflow-hidden shadow-2xs flex flex-col cursor-pointer hover:border-emerald-500 transition"
+                  >
+                    <div className="aspect-[2/3] bg-stone-100 relative overflow-hidden">
+                      <PortadaLibro
+                        src={item.libros_catalogo?.portada_url}
+                        alt={item.libros_catalogo?.titulo || 'Libro'}
+                        isbn={item.isbn}
+                      />
+                      {item.libros_catalogo?.premios && (
+                        <span className="absolute top-1.5 left-1.5 bg-amber-400/95 text-amber-950 p-1 rounded-full">
+                          <Award className="w-2.5 h-2.5" />
+                        </span>
+                      )}
+                      {item.estado === 'disponible' ? (
+                        <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white" />
+                      ) : (
+                        <span className="absolute top-1.5 right-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-blue-600/95 text-white">
+                          Prestado
+                        </span>
+                      )}
+                      {item.media_estrellas && (
+                        <span className="absolute bottom-1.5 left-1.5 bg-stone-900/85 text-white text-[9px] font-semibold px-1.5 py-0.5 rounded-md flex items-center gap-0.5">
+                          <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
+                          <span>{item.media_estrellas}</span>
+                        </span>
+                      )}
                     </div>
 
-                    <div className="flex items-center gap-1 pt-0.5">
-                      {item.estado === 'disponible' ? (
+                    <div className="p-2 flex-1 flex flex-col justify-between gap-1.5">
+                      <div>
+                        <h3 className="font-semibold text-stone-900 text-[11px] leading-snug line-clamp-2">
+                          {item.libros_catalogo?.titulo}
+                        </h3>
+                        <p className="text-[10px] text-stone-500 mt-0.5 truncate">
+                          De <strong className="text-stone-700">{item.propietario_nombre}</strong>
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1 pt-0.5">
+                        {yaSolicitado ? (
+                          <span className="flex-1 py-1 px-2 bg-amber-100 text-amber-900 rounded-lg text-[10px] font-semibold flex items-center justify-center gap-1 truncate">
+                            <Clock className="w-2.5 h-2.5 shrink-0" />
+                            <span>Pedido</span>
+                          </span>
+                        ) : item.estado === 'disponible' ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              solicitarPrestamoAmigo(item)
+                            }}
+                            disabled={solicitandoId === item.id}
+                            className="flex-1 py-1 px-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-[10px] font-semibold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
+                          >
+                            <Send className="w-2.5 h-2.5" />
+                            <span>{solicitandoId === item.id ? 'Pidiendo...' : 'Pedir'}</span>
+                          </button>
+                        ) : (
+                          <span className="flex-1 text-[10px] text-stone-400 truncate">
+                            En préstamo
+                          </span>
+                        )}
+
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation()
-                            solicitarPrestamoAmigo(item)
+                            toggleDeseo(item)
                           }}
-                          disabled={solicitandoId === item.id}
-                          className="flex-1 py-1 px-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-[10px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                          disabled={guardandoDeseoId === item.id}
+                          className={`p-1.5 rounded-lg border transition cursor-pointer shrink-0 ${
+                            deseosIsbns.has(item.isbn)
+                              ? 'bg-amber-50 border-amber-300 text-amber-700'
+                              : 'bg-stone-50 border-stone-200 text-stone-500 hover:text-stone-800'
+                          }`}
                         >
-                          <Send className="w-2.5 h-2.5" />
-                          <span>{solicitandoId === item.id ? 'Pidiendo...' : 'Pedir'}</span>
+                          {deseosIsbns.has(item.isbn) ? (
+                            <BookmarkCheck className="w-3 h-3" />
+                          ) : (
+                            <Bookmark className="w-3 h-3" />
+                          )}
                         </button>
-                      ) : (
-                        <span className="flex-1 text-[10px] text-stone-400 truncate">
-                          En préstamo
-                        </span>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          toggleDeseo(item)
-                        }}
-                        disabled={guardandoDeseoId === item.id}
-                        className={`p-1.5 rounded-lg border transition cursor-pointer shrink-0 ${
-                          deseosIsbns.has(item.isbn)
-                            ? 'bg-amber-50 border-amber-300 text-amber-700'
-                            : 'bg-stone-50 border-stone-200 text-stone-500 hover:text-stone-800'
-                        }`}
-                      >
-                        {deseosIsbns.has(item.isbn) ? (
-                          <BookmarkCheck className="w-3 h-3" />
-                        ) : (
-                          <Bookmark className="w-3 h-3" />
-                        )}
-                      </button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
           ) : (
             <div className="space-y-2">
@@ -1213,8 +1259,12 @@ export default function AmigosTab({ userId, onSolicitado }: AmigosTabProps) {
         onClose={() => {
           setLibroSeleccionado(null)
           cargarRedAmigos()
+          cargarMisSolicitudesActivas()
         }}
-        onActualizado={cargarRedAmigos}
+        onActualizado={() => {
+          cargarRedAmigos()
+          cargarMisSolicitudesActivas()
+        }}
       />
     </div>
   )
