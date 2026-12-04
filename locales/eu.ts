@@ -28,11 +28,12 @@ export const eu: Diccionario = {
       'Zure apalategi bizia: bildu zure liburuak, mailegatu lagun edo bizilagunei eta partekatu irakurketak zure klubean.',
   },
   nav: {
-    estanteria: 'Apalategia',
-    clubes: 'Klubak',
-    barrio: 'Auzoa',
-    prestamos: 'Maileguak',
-  },
+      estanteria: 'Apalategia',
+      clubes: 'Klubak',
+      barrio: 'Auzoa',
+      prestamos: 'Maileguak',
+      amigos: 'Lagunak',
+    },
   estanteria: {
     titulo: 'Nire Apalategia',
     ejemplarSingular: 'ale',

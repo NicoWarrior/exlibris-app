@@ -27,6 +27,7 @@ import {
   Star,
   Tag,
   Trash2,
+  UserPlus,
   Users,
   X,
 } from 'lucide-react'
@@ -121,6 +122,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
   const [misClubes, setMisClubes] = useState<ClubItem[]>([])
   const [clubesCompartidos, setClubesCompartidos] = useState<string[]>([])
   const [visibleLocal, setVisibleLocal] = useState(false)
+  const [visibleAmigos, setVisibleAmigos] = useState(false)
   const [codigoPostalUsuario, setCodigoPostalUsuario] = useState<string | null>(null)
   const [guardandoVisibilidad, setGuardandoVisibilidad] = useState(false)
 
@@ -227,6 +229,8 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
     setMiComentario('')
     setEstadoPrestamoExistente(null)
     setEnListaDeseos(false)
+    setVisibleLocal(false)
+    setVisibleAmigos(false)
 
     const cargarDatosModal = async () => {
       const {
@@ -247,7 +251,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
                 .eq('ejemplar_id', libro.ejemplarId),
               supabase
                 .from('ejemplares')
-                .select('visible_local')
+                .select('visible_local, visible_amigos')
                 .eq('id', libro.ejemplarId)
                 .maybeSingle(),
               supabase
@@ -258,6 +262,7 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
             ])
 
           setVisibleLocal(Boolean(ejData?.visible_local))
+          setVisibleAmigos(Boolean(ejData?.visible_amigos))
           setCodigoPostalUsuario(perfilData?.codigo_postal || null)
 
           if (membresias && membresias.length > 0) {
@@ -726,6 +731,24 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
       onActualizadoRef.current()
     } else {
       alert(`${m.errorVisibilidadLocal}: ${error.message}`)
+    }
+    setGuardandoVisibilidad(false)
+  }
+
+  const toggleVisibilidadAmigos = async () => {
+    if (guardandoVisibilidad) return
+    setGuardandoVisibilidad(true)
+    const nuevoValor = !visibleAmigos
+    const { error } = await supabase
+      .from('ejemplares')
+      .update({ visible_amigos: nuevoValor })
+      .eq('id', libro.ejemplarId)
+
+    if (!error) {
+      setVisibleAmigos(nuevoValor)
+      onActualizadoRef.current()
+    } else {
+      alert(`No se pudo actualizar la visibilidad para amigos: ${error.message}`)
     }
     setGuardandoVisibilidad(false)
   }
@@ -1294,6 +1317,41 @@ export default function LibroModal({ libro, onClose, onActualizado }: LibroModal
                     }`}
                   >
                     {visibleLocal && <Check className="w-3.5 h-3.5" />}
+                  </span>
+                </button>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                  <UserPlus className="w-3.5 h-3.5 text-emerald-700" />
+                  <span>Red de amigos</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={toggleVisibilidadAmigos}
+                  disabled={guardandoVisibilidad}
+                  className={`w-full px-3.5 py-2.5 rounded-xl border text-left transition flex items-center justify-between gap-3 cursor-pointer ${
+                    visibleAmigos
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                      : 'bg-white border-stone-200 text-stone-600 hover:bg-stone-50'
+                  }`}
+                >
+                  <div>
+                    <p className="text-xs font-semibold">
+                      {visibleAmigos ? 'Visible para tus amigos' : 'Oculto para tus amigos'}
+                    </p>
+                    <p className="text-[11px] text-stone-500 mt-0.5">
+                      {visibleAmigos
+                        ? 'Tus amigos aceptados pueden ver este ejemplar y solicitártelo.'
+                        : 'Solo se mostrará a tus amigos si activas esta opción.'}
+                    </p>
+                  </div>
+                  <span
+                    className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${
+                      visibleAmigos ? 'bg-emerald-700 text-white' : 'border border-stone-300 bg-white'
+                    }`}
+                  >
+                    {visibleAmigos && <Check className="w-3.5 h-3.5" />}
                   </span>
                 </button>
               </div>

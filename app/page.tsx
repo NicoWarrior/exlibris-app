@@ -18,7 +18,7 @@
   import InstalarAppBanner from '@/components/InstalarAppBanner'
   import TourGuia from '@/components/TourGuia'
   import CompartirEstanteriaModal from '@/components/CompartirEstanteriaModal'
-// y en lucide-react añade QrCode
+  import AmigosTab from '@/components/AmigosTab'
   import {
     ArrowLeftRight,
     Award,
@@ -42,6 +42,7 @@
     Users,
     X,
     QrCode,
+    UserPlus,
   } from 'lucide-react'
 
   interface LibroEstanteria {
@@ -87,9 +88,13 @@
     const { t, idioma } = useIdioma()
     const locale = idioma === 'eu' ? 'eu-ES' : 'es-ES'
 
-    const etiquetasPantalla: Record<'estanteria' | 'clubes' | 'barrio' | 'prestamos', string> = {
+    const etiquetasPantalla: Record<
+      'estanteria' | 'clubes' | 'amigos' | 'barrio' | 'prestamos',
+      string
+    > = {
       estanteria: t.nav.estanteria,
       clubes: t.nav.clubes,
+      amigos: t.nav.amigos,
       barrio: t.nav.barrio,
       prestamos: t.nav.prestamos,
     }
@@ -97,15 +102,17 @@
     const [user, setUser] = useState<User | null>(null)
     const [aliasUsuario, setAliasUsuario] = useState<string>('')
     const [loading, setLoading] = useState(true)
-    const [tab, setTab] = useState<'estanteria' | 'clubes' | 'barrio' | 'prestamos'>('estanteria')
+    const [tab, setTab] = useState<'estanteria' | 'clubes' | 'amigos' | 'barrio' | 'prestamos'>('estanteria')
 
-    useEffect(() => {
-      if (typeof window === 'undefined') return
-      const params = new URLSearchParams(window.location.search)
-      if (params.get('unirse')) {
-        setTab('clubes')
-      }
-    }, [])
+      useEffect(() => {
+        if (typeof window === 'undefined') return
+        const params = new URLSearchParams(window.location.search)
+        if (params.get('unirse')) {
+          setTab('clubes')
+        } else if (params.get('amigo')) {
+          setTab('amigos')
+        }
+      }, [])
 
     const [misLibros, setMisLibros] = useState<LibroEstanteria[]>([])
     const [notificacionesPrestamosCount, setNotificacionesPrestamosCount] = useState(0)
@@ -921,7 +928,7 @@
                       </button>
                     </div>
                   ) : vistaEstanteria === 'grid' ? (
-                    <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2.5 sm:gap-3">
+                    <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-5 gap-2.5 sm:gap-3">
                       {librosFiltrados.map((item) => (
                         <div
                           key={item.id}
@@ -1059,7 +1066,9 @@
           {tab === 'clubes' && (
             <ClubesTab userId={user.id} onSolicitado={() => cargarDatos(user.id)} />
           )}
-
+          {tab === 'amigos' && (
+          <AmigosTab userId={user.id} onSolicitado={() => cargarDatos(user.id)} />
+          )}
           {tab === 'barrio' && (
             <ExplorarLocalTab
               userId={user.id}
@@ -1074,7 +1083,7 @@
         </main>
 
         <nav className="fixed bottom-0 inset-x-0 bg-white border-t border-stone-200 z-20">
-          <div className="max-w-3xl mx-auto grid grid-cols-4 h-16">
+          <div className="max-w-3xl mx-auto grid grid-cols-5 h-16">
             <button
               onClick={() => setTab('estanteria')}
               className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium cursor-pointer ${
@@ -1094,6 +1103,17 @@
             >
               <Users className="w-5 h-5" />
               <span>{t.nav.clubes}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTab('amigos')}
+              className={`flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-medium cursor-pointer ${
+                tab === 'amigos' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
+              }`}
+            >
+              <UserPlus className="w-5 h-5" />
+              <span>Amigos</span>
             </button>
 
             <button

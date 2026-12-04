@@ -30,7 +30,8 @@ export const es = {
     clubes: 'Clubes',
     barrio: 'Barrio',
     prestamos: 'Préstamos',
-  },
+    amigos: 'Amigos',
+      },
   estanteria: {
     titulo: 'Mi Estantería',
     ejemplarSingular: 'ejemplar',
