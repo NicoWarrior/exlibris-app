@@ -40,42 +40,64 @@ export default function TourGuia({
   const supabase = useMemo(() => createClient(), [])
   const { t } = useIdioma()
 
-  const pasosPorDefecto: PasoTour[] = useMemo(
-    () => [
+  const pasosPorDefecto: PasoTour[] = useMemo(() => {
+    const p = t.tour.pasos as Record<string, string>
+
+    return [
       {
         id: 'estanteria-anadir',
         target: 'tour-anadir-libro',
         tabRequerida: 'estanteria',
-        titulo: t.tour.pasos.estanteriaTitulo,
-        descripcion: t.tour.pasos.estanteriaDesc,
+        titulo: p.estanteriaTitulo,
+        descripcion: p.estanteriaDesc,
+      },
+      {
+        id: 'estanteria-compartir',
+        target: 'tour-compartir-estanteria',
+        tabRequerida: 'estanteria',
+        titulo: p.compartirEstanteriaTitulo || 'Comparte tu estantería',
+        descripcion:
+          p.compartirEstanteriaDesc ||
+          'Genera y comparte el enlace o QR de tu estantería para mostrar tus libros fácilmente.',
+      },
+      {
+        id: 'amigos',
+        target: 'tour-tab-amigos',
+        tabRequerida: 'amigos',
+        titulo: p.amigosTitulo || 'Amigos e invitaciones',
+        descripcion:
+          p.amigosDesc ||
+          'Conecta con amigos y usa enlaces o códigos de invitación para sumar lecturas y contactos.',
       },
       {
         id: 'clubes',
         target: 'tour-tab-clubes',
-        titulo: t.tour.pasos.clubesTitulo,
-        descripcion: t.tour.pasos.clubesDesc,
+        tabRequerida: 'clubes',
+        titulo: p.clubesTitulo,
+        descripcion: p.clubesDesc,
       },
       {
         id: 'barrio',
         target: 'tour-tab-barrio',
-        titulo: t.tour.pasos.barrioTitulo,
-        descripcion: t.tour.pasos.barrioDesc,
+        tabRequerida: 'barrio',
+        titulo: p.barrioTitulo,
+        descripcion: p.barrioDesc,
       },
       {
         id: 'prestamos',
         target: 'tour-tab-prestamos',
-        titulo: t.tour.pasos.prestamosTitulo,
-        descripcion: t.tour.pasos.prestamosDesc,
+        tabRequerida: 'prestamos',
+        titulo: p.prestamosTitulo,
+        descripcion: p.prestamosDesc,
       },
       {
         id: 'perfil',
         target: 'tour-perfil',
-        titulo: t.tour.pasos.perfilTitulo,
-        descripcion: t.tour.pasos.perfilDesc,
+        titulo: p.perfilTitulo,
+        descripcion: p.perfilDesc,
       },
-    ],
-    [t]
-  )
+    ]
+  }, [t])
 
   const listaPasos = pasos ?? pasosPorDefecto
 
