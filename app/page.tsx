@@ -760,49 +760,58 @@ export default function Home() {
         </div>
 
         {mostrarVideoPortada && (
-          <div
-            className="fixed inset-0 z-50 bg-stone-950/75 backdrop-blur-xs flex items-center justify-center p-4"
-            onClick={() => setMostrarVideoPortada(false)}
-          >
             <div
-              className="relative w-full max-w-[340px] bg-[#231F1B] rounded-3xl overflow-hidden shadow-2xl border border-[#E5DEC9]/30"
-              onClick={(e) => e.stopPropagation()}
+              className="fixed inset-0 z-50 bg-stone-950/75 backdrop-blur-xs flex items-center justify-center p-4"
+              onClick={() => setMostrarVideoPortada(false)}
             >
-              <div className="flex items-center justify-between px-3.5 py-2.5 bg-[#231F1B] text-[#FFFDF9]">
-                <span className="text-xs font-semibold tracking-tight">
-                  Exlibris · Tu estantería compartida
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setVideoSilenciado((prev) => !prev)}
-                    className="px-2 py-1 rounded-lg text-[11px] bg-white/10 hover:bg-white/20 transition cursor-pointer"
-                  >
-                    {videoSilenciado ? 'Activar audio' : 'Silenciar'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMostrarVideoPortada(false)}
-                    aria-label="Cerrar vídeo"
-                    className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
+              <div
+                className="relative w-full max-w-[340px] bg-[#231F1B] rounded-3xl overflow-hidden shadow-2xl border border-[#E5DEC9]/30"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between px-3.5 py-2.5 bg-[#231F1B] text-[#FFFDF9]">
+                  <span className="text-xs font-semibold tracking-tight">
+                    {idioma === 'eu'
+                      ? 'Exlibris · Zure apalategi partekatua'
+                      : 'Exlibris · Tu estantería compartida'}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setVideoSilenciado((prev) => !prev)}
+                      className="px-2 py-1 rounded-lg text-[11px] bg-white/10 hover:bg-white/20 transition cursor-pointer"
+                    >
+                      {videoSilenciado
+                        ? idioma === 'eu'
+                          ? 'Audioa aktibatu'
+                          : 'Activar audio'
+                        : idioma === 'eu'
+                        ? 'Mututu'
+                        : 'Silenciar'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMostrarVideoPortada(false)}
+                      aria-label={idioma === 'eu' ? 'Bideoa itxi' : 'Cerrar vídeo'}
+                      className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
-              </div>
 
-              <video
-                src="/promo-exlibris.mp4"
-                autoPlay
-                muted={videoSilenciado}
-                loop
-                playsInline
-                preload="metadata"
-                className="w-full max-h-[72vh] object-cover bg-black"
-              />
+                <video
+                  key={idioma === 'eu' ? 'video-eu' : 'video-es'}
+                  src={idioma === 'eu' ? '/promo-exlibris-eu.mp4' : '/promo-exlibris.mp4'}
+                  autoPlay
+                  muted={videoSilenciado}
+                  loop
+                  playsInline
+                  preload="metadata"
+                  className="w-full max-h-[72vh] object-cover bg-black"
+                />
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
         {mostrarMisionVision && (
           <div
