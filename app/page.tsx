@@ -778,11 +778,13 @@ export default function Home() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setMostrarVideoPortada(false)}
-                  aria-label="Cerrar vídeo"
-                  className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
+                  onClick={() => {
+                    setMostrarVideoPortada(false)
+                    setMostrarMisionVision(true)
+                  }}
+                  className="text-[11px] font-medium text-[#1F4D3B] hover:text-[#173B2D] underline underline-offset-2 cursor-pointer"
                 >
-                  <X className="w-4 h-4" />
+                  Misión, visión y valores
                 </button>
               </div>
             </div>
@@ -1517,7 +1519,7 @@ export default function Home() {
 
       {mostrarMisionVision && (
         <div
-          className="fixed inset-0 z-50 bg-stone-950/65 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[60] bg-stone-950/65 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setMostrarMisionVision(false)}
         >
           <div
