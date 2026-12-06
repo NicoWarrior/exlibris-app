@@ -118,10 +118,14 @@ export default function RankingsTab({
   onSolicitado,
 }: RankingsTabProps) {
   const { idioma, t } = useIdioma()
-  const esEuskera = idioma === 'es' || idioma === 'eu'
+const esEuskera = idioma === 'eu'
   const supabase = useMemo(() => createClient(), [])
 
   const [ambito, setAmbito] = useState<AmbitoRanking>(esEuskera ? 'euskera' : 'mundial')
+
+    useEffect(() => {
+    setAmbito(esEuskera ? 'euskera' : 'mundial')
+    }, [esEuskera])
   const [criterio, setCriterio] = useState<CriterioRanking>('destacados')
   const [busqueda, setBusqueda] = useState('')
   const [cargando, setCargando] = useState(true)
