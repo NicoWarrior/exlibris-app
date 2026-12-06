@@ -99,7 +99,8 @@ export default function Home() {
   }, [user, mostrarVideoPortada])
 
   const { t, idioma } = useIdioma()
-  const locale = idioma === 'eu' ? 'eu-ES' : 'es-ES'
+  const esEuskera = idioma === 'eu'
+  const locale = esEuskera ? 'eu-ES' : 'es-ES'
 
   const etiquetasPantalla: Record<
     'estanteria' | 'clubes' | 'amigos' | 'barrio' | 'prestamos',
@@ -742,7 +743,7 @@ export default function Home() {
                 }}
                 className="text-[11px] font-medium text-[#1F4D3B] hover:text-[#173B2D] underline underline-offset-2 cursor-pointer"
               >
-                {idioma === 'eu' ? 'Misioa, ikuspegia eta balioak' : 'Misión, visión y valores'}
+                {esEuskera ? 'Misioa, ikuspegia eta balioak' : 'Misión, visión y valores'}
               </button>
             </div>
 
@@ -760,58 +761,58 @@ export default function Home() {
         </div>
 
         {mostrarVideoPortada && (
+          <div
+            className="fixed inset-0 z-50 bg-stone-950/75 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setMostrarVideoPortada(false)}
+          >
             <div
-              className="fixed inset-0 z-50 bg-stone-950/75 backdrop-blur-xs flex items-center justify-center p-4"
-              onClick={() => setMostrarVideoPortada(false)}
+              className="relative w-full max-w-[340px] bg-[#231F1B] rounded-3xl overflow-hidden shadow-2xl border border-[#E5DEC9]/30"
+              onClick={(e) => e.stopPropagation()}
             >
-              <div
-                className="relative w-full max-w-[340px] bg-[#231F1B] rounded-3xl overflow-hidden shadow-2xl border border-[#E5DEC9]/30"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div className="flex items-center justify-between px-3.5 py-2.5 bg-[#231F1B] text-[#FFFDF9]">
-                  <span className="text-xs font-semibold tracking-tight">
-                    {idioma === 'eu'
-                      ? 'Exlibris · Zure apalategi partekatua'
-                      : 'Exlibris · Tu estantería compartida'}
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setVideoSilenciado((prev) => !prev)}
-                      className="px-2 py-1 rounded-lg text-[11px] bg-white/10 hover:bg-white/20 transition cursor-pointer"
-                    >
-                      {videoSilenciado
-                        ? idioma === 'eu'
-                          ? 'Audioa aktibatu'
-                          : 'Activar audio'
-                        : idioma === 'eu'
-                        ? 'Mututu'
-                        : 'Silenciar'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setMostrarVideoPortada(false)}
-                      aria-label={idioma === 'eu' ? 'Bideoa itxi' : 'Cerrar vídeo'}
-                      className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
+              <div className="flex items-center justify-between px-3.5 py-2.5 bg-[#231F1B] text-[#FFFDF9]">
+                <span className="text-xs font-semibold tracking-tight">
+                  {esEuskera
+                    ? 'Exlibris · Zure apalategi partekatua'
+                    : 'Exlibris · Tu estantería compartida'}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setVideoSilenciado((prev) => !prev)}
+                    className="px-2 py-1 rounded-lg text-[11px] bg-white/10 hover:bg-white/20 transition cursor-pointer"
+                  >
+                    {videoSilenciado
+                      ? esEuskera
+                        ? 'Audioa aktibatu'
+                        : 'Activar audio'
+                      : esEuskera
+                      ? 'Mututu'
+                      : 'Silenciar'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMostrarVideoPortada(false)}
+                    aria-label={esEuskera ? 'Bideoa itxi' : 'Cerrar vídeo'}
+                    className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
-
-                <video
-                  key={idioma === 'eu' ? 'video-eu' : 'video-es'}
-                  src={idioma === 'eu' ? '/promo-exlibris-eu.mp4' : '/promo-exlibris.mp4'}
-                  autoPlay
-                  muted={videoSilenciado}
-                  loop
-                  playsInline
-                  preload="metadata"
-                  className="w-full max-h-[72vh] object-cover bg-black"
-                />
               </div>
+
+              <video
+                key={esEuskera ? 'video-eu' : 'video-es'}
+                src={esEuskera ? '/promo-exlibris-eu.mp4' : '/promo-exlibris.mp4'}
+                autoPlay
+                muted={videoSilenciado}
+                loop
+                playsInline
+                preload="metadata"
+                className="w-full max-h-[72vh] object-cover bg-black"
+              />
             </div>
-          )}
+          </div>
+        )}
 
         {mostrarMisionVision && (
           <div
@@ -825,16 +826,18 @@ export default function Home() {
               <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#E5DEC9]">
                 <div>
                   <h2 className="text-lg font-bold tracking-tight text-[#231F1B]">
-                    Misión, visión y valores
+                    {esEuskera ? 'Misioa, ikuspegia eta balioak' : 'Misión, visión y valores'}
                   </h2>
                   <p className="text-xs text-[#6B6156] mt-0.5">
-                    Por qué existe Exlibris y qué criterio guía la plataforma.
+                    {esEuskera
+                      ? 'Zergatik dagoen Exlibris eta zein irizpidek gidatzen duen plataforma.'
+                      : 'Por qué existe Exlibris y qué criterio guía la plataforma.'}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setMostrarMisionVision(false)}
-                  aria-label="Cerrar"
+                  aria-label={esEuskera ? 'Itxi' : 'Cerrar'}
                   className="p-1.5 rounded-xl text-[#5C5349] hover:bg-[#F3ECE0] transition cursor-pointer shrink-0"
                 >
                   <X className="w-4 h-4" />
@@ -844,53 +847,85 @@ export default function Home() {
               <div className="space-y-4 mt-4 text-xs leading-relaxed text-[#4A4238]">
                 <section className="bg-[#F6F1E7] border border-[#E5DEC9] rounded-2xl p-4">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-[#1F4D3B] mb-1">
-                    Misión
+                    {esEuskera ? 'Misioa' : 'Misión'}
                   </h3>
                   <p>
-                    Convertir las estanterías privadas en bibliotecas vivas y compartidas, facilitando que los
-                    libros físicos circulen con confianza entre amigos, clubes de lectura y vecinos.
+                    {esEuskera
+                      ? 'Apal pribatuak liburutegi bizi eta partekatu bilakatzea, liburu fisikoak lagunen, irakurketa-kluben eta auzokideen artean konfiantzaz ibili daitezen erraztuz.'
+                      : 'Convertir las estanterías privadas en bibliotecas vivas y compartidas, facilitando que los libros físicos circulen con confianza entre amigos, clubes de lectura y vecinos.'}
                   </p>
                 </section>
 
                 <section className="bg-[#F6F1E7] border border-[#E5DEC9] rounded-2xl p-4">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-[#1F4D3B] mb-1">
-                    Visión
+                    {esEuskera ? 'Ikuspegia' : 'Visión'}
                   </h3>
                   <p>
-                    Ser la red de lectura de proximidad de referencia, donde cada barrio y cada comunidad
-                    pueda descubrir qué se está leyendo a su alrededor, compartir ejemplares sin fricciones y
-                    mantener viva la cultura local.
+                    {esEuskera
+                      ? 'Gertuko irakurketa-sare erreferentziala izatea, auzo eta komunitate bakoitzak inguruan zer irakurtzen den deskubritu dezan, aleak marruskadurarik gabe partekatu eta tokiko kultura bizirik mantendu dezan.'
+                      : 'Ser la red de lectura de proximidad de referencia, donde cada barrio y cada comunidad pueda descubrir qué se está leyendo a su alrededor, compartir ejemplares sin fricciones y mantener viva la cultura local.'}
                   </p>
                 </section>
 
                 <section className="space-y-2.5 pt-1">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-[#1F4D3B]">
-                    Valores
+                    {esEuskera ? 'Balioak' : 'Valores'}
                   </h3>
-                  <ul className="space-y-2 list-disc pl-4">
-                    <li>
-                      <strong className="text-[#231F1B]">Confianza frente a anonimato:</strong> priorizamos
-                      vínculos reales —amigos, clubes y cercanía— frente a perfiles anónimos.
-                    </li>
-                    <li>
-                      <strong className="text-[#231F1B]">El libro como objeto vivo:</strong> no va de
-                      compraventa, sino de prestar, recomendar y devolver para que cada ejemplar sume
-                      lecturas.
-                    </li>
-                    <li>
-                      <strong className="text-[#231F1B]">Proximidad y arraigo cultural:</strong> apostamos
-                      por el tejido local, la agenda literaria cercana y el respeto a lenguas como el
-                      euskera y el castellano.
-                    </li>
-                    <li>
-                      <strong className="text-[#231F1B]">Sencillez sin ruido:</strong> herramientas rápidas
-                      para catalogar y prestar, sin algoritmos adictivos ni métricas de escaparate.
-                    </li>
-                    <li>
-                      <strong className="text-[#231F1B]">Sostenibilidad práctica:</strong> dar más vida a
-                      los libros ya impresos en casa antes de acumular o comprar por inercia.
-                    </li>
-                  </ul>
+                  {esEuskera ? (
+                    <ul className="space-y-2 list-disc pl-4">
+                      <li>
+                        <strong className="text-[#231F1B]">Konfiantza anonimotasunaren aurrean:</strong>{' '}
+                        benetako loturak lehenesten ditugu —lagunak, klubak eta gertutasuna— profil
+                        anonimoen aurrean.
+                      </li>
+                      <li>
+                        <strong className="text-[#231F1B]">Liburua objektu bizitzat:</strong> ez doa
+                        salerosketaz, baizik eta mailegatzeaz, gomendatzeaz eta itzultzeaz, ale bakoitzak
+                        irakurketak pilatu ditzan.
+                      </li>
+                      <li>
+                        <strong className="text-[#231F1B]">Gertutasuna eta kultura-errotzea:</strong>{' '}
+                        tokiko ehunaren, gertuko literatura-agendaren eta euskara zein gaztelania
+                        bezalako hizkuntzen errespetuaren alde egiten dugu.
+                      </li>
+                      <li>
+                        <strong className="text-[#231F1B]">Sinpletasuna zaratarik gabe:</strong>{' '}
+                        katalogatzeko eta mailegatzeko tresna azkarrak, algoritmo adiktiborik eta
+                        erakusleiho-metrikarik gabe.
+                      </li>
+                      <li>
+                        <strong className="text-[#231F1B]">Jasangarritasun praktikoa:</strong> etxean
+                        inprimatuta dauden liburuei bizitza gehiago ematea, inertziaz pilatu edo erosi
+                        aurretik.
+                      </li>
+                    </ul>
+                  ) : (
+                    <ul className="space-y-2 list-disc pl-4">
+                      <li>
+                        <strong className="text-[#231F1B]">Confianza frente a anonimato:</strong>{' '}
+                        priorizamos vínculos reales —amigos, clubes y cercanía— frente a perfiles anónimos.
+                      </li>
+                      <li>
+                        <strong className="text-[#231F1B]">El libro como objeto vivo:</strong> no va de
+                        compraventa, sino de prestar, recomendar y devolver para que cada ejemplar sume
+                        lecturas.
+                      </li>
+                      <li>
+                        <strong className="text-[#231F1B]">Proximidad y arraigo cultural:</strong>{' '}
+                        apostamos por el tejido local, la agenda literaria cercana y el respeto a
+                        lenguas como el euskera y el castellano.
+                      </li>
+                      <li>
+                        <strong className="text-[#231F1B]">Sencillez sin ruido:</strong> herramientas
+                        rápidas para catalogar y prestar, sin algoritmos adictivos ni métricas de
+                        escaparate.
+                      </li>
+                      <li>
+                        <strong className="text-[#231F1B]">Sostenibilidad práctica:</strong> dar más vida
+                        a los libros ya impresos en casa antes de acumular o comprar por inercia.
+                      </li>
+                    </ul>
+                  )}
                 </section>
               </div>
             </div>
@@ -1625,16 +1660,18 @@ export default function Home() {
             <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#E5DEC9]">
               <div>
                 <h2 className="text-lg font-bold tracking-tight text-[#231F1B]">
-                  Misión, visión y valores
+                  {esEuskera ? 'Misioa, ikuspegia eta balioak' : 'Misión, visión y valores'}
                 </h2>
                 <p className="text-xs text-[#6B6156] mt-0.5">
-                  Por qué existe Exlibris y qué criterio guía la plataforma.
+                  {esEuskera
+                    ? 'Zergatik dagoen Exlibris eta zein irizpidek gidatzen duen plataforma.'
+                    : 'Por qué existe Exlibris y qué criterio guía la plataforma.'}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setMostrarMisionVision(false)}
-                aria-label="Cerrar"
+                aria-label={esEuskera ? 'Itxi' : 'Cerrar'}
                 className="p-1.5 rounded-xl text-[#5C5349] hover:bg-[#F3ECE0] transition cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
@@ -1644,53 +1681,85 @@ export default function Home() {
             <div className="space-y-4 mt-4 text-xs leading-relaxed text-[#4A4238]">
               <section className="bg-[#F6F1E7] border border-[#E5DEC9] rounded-2xl p-4">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[#1F4D3B] mb-1">
-                  Misión
+                  {esEuskera ? 'Misioa' : 'Misión'}
                 </h3>
                 <p>
-                  Convertir las estanterías privadas en bibliotecas vivas y compartidas, facilitando que los
-                  libros físicos circulen con confianza entre amigos, clubes de lectura y vecinos.
+                  {esEuskera
+                    ? 'Apal pribatuak liburutegi bizi eta partekatu bilakatzea, liburu fisikoak lagunen, irakurketa-kluben eta auzokideen artean konfiantzaz ibili daitezen erraztuz.'
+                    : 'Convertir las estanterías privadas en bibliotecas vivas y compartidas, facilitando que los libros físicos circulen con confianza entre amigos, clubes de lectura y vecinos.'}
                 </p>
               </section>
 
               <section className="bg-[#F6F1E7] border border-[#E5DEC9] rounded-2xl p-4">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[#1F4D3B] mb-1">
-                  Visión
+                  {esEuskera ? 'Ikuspegia' : 'Visión'}
                 </h3>
                 <p>
-                  Ser la red de lectura de proximidad de referencia, donde cada barrio y cada comunidad
-                  pueda descubrir qué se está leyendo a su alrededor, compartir ejemplares sin fricciones y
-                  mantener viva la cultura local.
+                  {esEuskera
+                    ? 'Gertuko irakurketa-sare erreferentziala izatea, auzo eta komunitate bakoitzak inguruan zer irakurtzen den deskubritu dezan, aleak marruskadurarik gabe partekatu eta tokiko kultura bizirik mantendu dezan.'
+                    : 'Ser la red de lectura de proximidad de referencia, donde cada barrio y cada comunidad pueda descubrir qué se está leyendo a su alrededor, compartir ejemplares sin fricciones y mantener viva la cultura local.'}
                 </p>
               </section>
 
               <section className="space-y-2.5 pt-1">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[#1F4D3B]">
-                  Valores
+                  {esEuskera ? 'Balioak' : 'Valores'}
                 </h3>
-                <ul className="space-y-2 list-disc pl-4">
-                  <li>
-                    <strong className="text-[#231F1B]">Confianza frente a anonimato:</strong> priorizamos
-                    vínculos reales —amigos, clubes y cercanía— frente a perfiles anónimos.
-                  </li>
-                  <li>
-                    <strong className="text-[#231F1B]">El libro como objeto vivo:</strong> no va de
-                    compraventa, sino de prestar, recomendar y devolver para que cada ejemplar sume
-                    lecturas.
-                  </li>
-                  <li>
-                    <strong className="text-[#231F1B]">Proximidad y arraigo cultural:</strong> apostamos
-                    por el tejido local, la agenda literaria cercana y el respeto a lenguas como el
-                    euskera y el castellano.
-                  </li>
-                  <li>
-                    <strong className="text-[#231F1B]">Sencillez sin ruido:</strong> herramientas rápidas
-                    para catalogar y prestar, sin algoritmos adictivos ni métricas de escaparate.
-                  </li>
-                  <li>
-                    <strong className="text-[#231F1B]">Sostenibilidad práctica:</strong> dar más vida a
-                    los libros ya impresos en casa antes de acumular o comprar por inercia.
-                  </li>
-                </ul>
+                {esEuskera ? (
+                  <ul className="space-y-2 list-disc pl-4">
+                    <li>
+                      <strong className="text-[#231F1B]">Konfiantza anonimotasunaren aurrean:</strong>{' '}
+                      benetako loturak lehenesten ditugu —lagunak, klubak eta gertutasuna— profil
+                      anonimoen aurrean.
+                    </li>
+                    <li>
+                      <strong className="text-[#231F1B]">Liburua objektu bizitzat:</strong> ez doa
+                      salerosketaz, baizik eta mailegatzeaz, gomendatzeaz eta itzultzeaz, ale bakoitzak
+                      irakurketak pilatu ditzan.
+                    </li>
+                    <li>
+                      <strong className="text-[#231F1B]">Gertutasuna eta kultura-errotzea:</strong>{' '}
+                      tokiko ehunaren, gertuko literatura-agendaren eta euskara zein gaztelania
+                      bezalako hizkuntzen errespetuaren alde egiten dugu.
+                    </li>
+                    <li>
+                      <strong className="text-[#231F1B]">Sinpletasuna zaratarik gabe:</strong>{' '}
+                      katalogatzeko eta mailegatzeko tresna azkarrak, algoritmo adiktiborik eta
+                      erakusleiho-metrikarik gabe.
+                    </li>
+                    <li>
+                      <strong className="text-[#231F1B]">Jasangarritasun praktikoa:</strong> etxean
+                      inprimatuta dauden liburuei bizitza gehiago ematea, inertziaz pilatu edo erosi
+                      aurretik.
+                    </li>
+                  </ul>
+                ) : (
+                  <ul className="space-y-2 list-disc pl-4">
+                    <li>
+                      <strong className="text-[#231F1B]">Confianza frente a anonimato:</strong>{' '}
+                      priorizamos vínculos reales —amigos, clubes y cercanía— frente a perfiles anónimos.
+                    </li>
+                    <li>
+                      <strong className="text-[#231F1B]">El libro como objeto vivo:</strong> no va de
+                      compraventa, sino de prestar, recomendar y devolver para que cada ejemplar sume
+                      lecturas.
+                    </li>
+                    <li>
+                      <strong className="text-[#231F1B]">Proximidad y arraigo cultural:</strong>{' '}
+                      apostamos por el tejido local, la agenda literaria cercana y el respeto a
+                      lenguas como el euskera y el castellano.
+                    </li>
+                    <li>
+                      <strong className="text-[#231F1B]">Sencillez sin ruido:</strong> herramientas
+                      rápidas para catalogar y prestar, sin algoritmos adictivos ni métricas de
+                      escaparate.
+                    </li>
+                    <li>
+                      <strong className="text-[#231F1B]">Sostenibilidad práctica:</strong> dar más vida
+                      a los libros ya impresos en casa antes de acumular o comprar por inercia.
+                    </li>
+                  </ul>
+                )}
               </section>
             </div>
           </div>
