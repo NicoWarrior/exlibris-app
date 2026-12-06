@@ -75,9 +75,9 @@ interface LibroDeseo {
 
 export default function Home() {
   const [menuAbierto, setMenuAbierto] = useState(false)
-
-  export default function Home() {
-  const [menuAbierto, setMenuAbierto] = useState(false)
+  const [user, setUser] = useState<User | null>(null)
+  const [mostrarVideoPortada, setMostrarVideoPortada] = useState(true)
+  const [videoSilenciado, setVideoSilenciado] = useState(true)
 
   useEffect(() => {
     if (!menuAbierto) return
@@ -87,9 +87,6 @@ export default function Home() {
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [menuAbierto])
-
-  const [mostrarVideoPortada, setMostrarVideoPortada] = useState(true)
-  const [videoSilenciado, setVideoSilenciado] = useState(true)
 
   useEffect(() => {
     if (user || !mostrarVideoPortada) return
@@ -114,7 +111,6 @@ export default function Home() {
     prestamos: t.nav.prestamos,
   }
 
-  const [user, setUser] = useState<User | null>(null)
   const [aliasUsuario, setAliasUsuario] = useState<string>('')
   const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState<'estanteria' | 'clubes' | 'amigos' | 'barrio' | 'prestamos'>(
