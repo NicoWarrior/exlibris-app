@@ -1520,82 +1520,84 @@ export default function Home() {
           className="fixed inset-0 z-50 bg-stone-950/65 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setMostrarMisionVision(false)}
         >
-    <div
-      className="relative w-full max-w-lg max-h-[85vh] overflow-y-auto bg-[#FFFDF9] text-[#231F1B] rounded-3xl p-6 shadow-2xl border border-[#E5DEC9] text-left"
-      onClick={(e) => e.stopPropagation()}
-    >
-      <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#E5DEC9]">
-        <div>
-          <h2 className="text-lg font-bold tracking-tight text-[#231F1B]">
-            Misión, visión y valores
-          </h2>
-          <p className="text-xs text-[#6B6156] mt-0.5">
-            Por qué existe Exlibris y qué criterio guía la plataforma.
-          </p>
+          <div
+            className="relative w-full max-w-lg max-h-[85vh] overflow-y-auto bg-[#FFFDF9] text-[#231F1B] rounded-3xl p-6 shadow-2xl border border-[#E5DEC9] text-left"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#E5DEC9]">
+              <div>
+                <h2 className="text-lg font-bold tracking-tight text-[#231F1B]">
+                  Misión, visión y valores
+                </h2>
+                <p className="text-xs text-[#6B6156] mt-0.5">
+                  Por qué existe Exlibris y qué criterio guía la plataforma.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMostrarMisionVision(false)}
+                aria-label="Cerrar"
+                className="p-1.5 rounded-xl text-[#5C5349] hover:bg-[#F3ECE0] transition cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4 mt-4 text-xs leading-relaxed text-[#4A4238]">
+              <section className="bg-[#F6F1E7] border border-[#E5DEC9] rounded-2xl p-4">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#1F4D3B] mb-1">
+                  Misión
+                </h3>
+                <p>
+                  Convertir las estanterías privadas en bibliotecas vivas y compartidas, facilitando que los
+                  libros físicos circulen con confianza entre amigos, clubes de lectura y vecinos.
+                </p>
+              </section>
+
+              <section className="bg-[#F6F1E7] border border-[#E5DEC9] rounded-2xl p-4">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#1F4D3B] mb-1">
+                  Visión
+                </h3>
+                <p>
+                  Ser la red de lectura de proximidad de referencia, donde cada barrio y cada comunidad
+                  pueda descubrir qué se está leyendo a su alrededor, compartir ejemplares sin fricciones y
+                  mantener viva la cultura local.
+                </p>
+              </section>
+
+              <section className="space-y-2.5 pt-1">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#1F4D3B]">
+                  Valores
+                </h3>
+                <ul className="space-y-2 list-disc pl-4">
+                  <li>
+                    <strong className="text-[#231F1B]">Confianza frente a anonimato:</strong> priorizamos
+                    vínculos reales —amigos, clubes y cercanía— frente a perfiles anónimos.
+                  </li>
+                  <li>
+                    <strong className="text-[#231F1B]">El libro como objeto vivo:</strong> no va de
+                    compraventa, sino de prestar, recomendar y devolver para que cada ejemplar sume
+                    lecturas.
+                  </li>
+                  <li>
+                    <strong className="text-[#231F1B]">Proximidad y arraigo cultural:</strong> apostamos
+                    por el tejido local, la agenda literaria cercana y el respeto a lenguas como el
+                    euskera y el castellano.
+                  </li>
+                  <li>
+                    <strong className="text-[#231F1B]">Sencillez sin ruido:</strong> herramientas rápidas
+                    para catalogar y prestar, sin algoritmos adictivos ni métricas de escaparate.
+                  </li>
+                  <li>
+                    <strong className="text-[#231F1B]">Sostenibilidad práctica:</strong> dar más vida a
+                    los libros ya impresos en casa antes de acumular o comprar por inercia.
+                  </li>
+                </ul>
+              </section>
+            </div>
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={() => setMostrarMisionVision(false)}
-          aria-label="Cerrar"
-          className="p-1.5 rounded-xl text-[#5C5349] hover:bg-[#F3ECE0] transition cursor-pointer shrink-0"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
-
-      <div className="space-y-4 mt-4 text-xs leading-relaxed text-[#4A4238]">
-        <section className="bg-[#F6F1E7] border border-[#E5DEC9] rounded-2xl p-4">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-[#1F4D3B] mb-1">
-            Misión
-          </h3>
-          <p>
-            Convertir las estanterías privadas en bibliotecas vivas y compartidas, facilitando que los
-            libros físicos circulen con confianza entre amigos, clubes de lectura y vecinos.
-          </p>
-        </section>
-
-        <section className="bg-[#F6F1E7] border border-[#E5DEC9] rounded-2xl p-4">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-[#1F4D3B] mb-1">
-            Visión
-          </h3>
-          <p>
-            Ser la red de lectura de proximidad de referencia, donde cada barrio y cada comunidad
-            pueda descubrir qué se está leyendo a su alrededor, compartir ejemplares sin fricciones y
-            mantener viva la cultura local.
-          </p>
-        </section>
-
-        <section className="space-y-2.5 pt-1">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-[#1F4D3B]">
-            Valores
-          </h3>
-          <ul className="space-y-2 list-disc pl-4">
-            <li>
-              <strong className="text-[#231F1B]">Confianza frente a anonimato:</strong> priorizamos
-              vínculos reales —amigos, clubes y cercanía— frente a perfiles anónimos.
-            </li>
-            <li>
-              <strong className="text-[#231F1B]">El libro como objeto vivo:</strong> no va de
-              compraventa, sino de prestar, recomendar y devolver para que cada ejemplar sume
-              lecturas.
-            </li>
-            <li>
-              <strong className="text-[#231F1B]">Proximidad y arraigo cultural:</strong> apostamos
-              por el tejido local, la agenda literaria cercana y el respeto a lenguas como el
-              euskera y el castellano.
-            </li>
-            <li>
-              <strong className="text-[#231F1B]">Sencillez sin ruido:</strong> herramientas rápidas
-              para catalogar y prestar, sin algoritmos adictivos ni métricas de escaparate.
-            </li>
-            <li>
-              <strong className="text-[#231F1B]">Sostenibilidad práctica:</strong> dar más vida a
-              los libros ya impresos en casa antes de acumular o comprar por inercia.
-            </li>
-          </ul>
-        </section>
-      </div>
+      )}
     </div>
-  </div>
-)}
+  )
 }
