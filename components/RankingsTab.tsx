@@ -7,6 +7,7 @@ import {
   BookOpen,
   Check,
   Globe,
+  Info,
   Languages,
   RefreshCw,
   Search,
@@ -29,6 +30,7 @@ interface CatalogoItem {
   sinopsis?: string | null
   premios?: string | null
   idioma?: string | null
+  destacado_ranking?: boolean | null
   creado_en?: string | null
 }
 
@@ -73,7 +75,11 @@ function detectarIdiomaLibro(libro: CatalogoItem): 'eu' | 'es' | 'otro' {
   if (ETIQUETAS_EUSKERA_CONOCIDAS.some((et) => raw === et || raw.startsWith(`${et}-`))) {
     return 'eu'
   }
-  if (['es', 'esp', 'español', 'espanol', 'castellano', 'es-es'].some((et) => raw === et || raw.startsWith(`${et}-`))) {
+  if (
+    ['es', 'esp', 'español', 'espanol', 'castellano', 'es-es'].some(
+      (et) => raw === et || raw.startsWith(`${et}-`)
+    )
+  ) {
     return 'es'
   }
 
@@ -104,9 +110,10 @@ function detectarIdiomaLibro(libro: CatalogoItem): 'eu' | 'es' | 'otro' {
 
 function puntuarRelevancia(libro: CatalogoItem, ejemplaresEnClub: EjemplarClubInfo[]): number {
   let score = 0
-  if (ejemplaresEnClub.some((e) => e.estado === 'disponible')) score += 50
-  else if (ejemplaresEnClub.length > 0) score += 25
-  if (libro.premios && libro.premios.trim().length > 0) score += 30
+  if (ejemplaresEnClub.some((e) => e.estado === 'disponible')) score += 60
+  else if (ejemplaresEnClub.length > 0) score += 30
+  if (libro.destacado_ranking) score += 40
+  if (libro.premios && libro.premios.trim().length > 0) score += 25
   if (libro.sinopsis && libro.sinopsis.trim().length > 0) score += 10
   if (libro.portada_url && libro.portada_url.trim().length > 0) score += 5
   return score
@@ -118,14 +125,15 @@ export default function RankingsTab({
   onSolicitado,
 }: RankingsTabProps) {
   const { idioma, t } = useIdioma()
-const esEuskera = idioma === 'eu'
+  const esEuskera = idioma === 'eu'
   const supabase = useMemo(() => createClient(), [])
 
   const [ambito, setAmbito] = useState<AmbitoRanking>(esEuskera ? 'euskera' : 'mundial')
 
-    useEffect(() => {
+  useEffect(() => {
     setAmbito(esEuskera ? 'euskera' : 'mundial')
-    }, [esEuskera])
+  }, [esEuskera])
+
   const [criterio, setCriterio] = useState<CriterioRanking>('destacados')
   const [busqueda, setBusqueda] = useState('')
   const [cargando, setCargando] = useState(true)
@@ -148,6 +156,17 @@ const esEuskera = idioma === 'eu'
       destacados: esEuskera ? 'Nabarmenduak' : 'Destacados',
       novedades: esEuskera ? 'Nobedadeak' : 'Novedades',
       enClubes: esEuskera ? 'Zure klubetan' : 'En tus clubes',
+      criterioDesc: {
+        destacados: esEuskera
+          ? 'Irizpidea: zure klubetan libre dauden aleak, hautaketa editoriala eta literatura-sariak lehenesten dira.'
+          : 'Criterio: se priorizan ejemplares libres en tus clubes, selección editorial destacada y obras premiadas.',
+        novedades: esEuskera
+          ? 'Irizpidea: katalogora gehitutako azken liburuen arabera ordenatuta, berritik zaharrera.'
+          : 'Criterio: ordenado por fecha de incorporación al catálogo, de más reciente a más antiguo.',
+        en_clubes: esEuskera
+          ? 'Irizpidea: zure klubetako kideek partekatutako liburuak bakarrik, libre daudenak lehenetsiz.'
+          : 'Criterio: solo libros compartidos en tus clubes, mostrando primero los disponibles para pedir.',
+      },
       buscarPlaceholder: esEuskera
         ? 'Bilatu izenburua, egilea edo saria...'
         : 'Buscar título, autor o premio...',
@@ -164,10 +183,12 @@ const esEuskera = idioma === 'eu'
       errorGenerico: esEuskera
         ? 'Ezin izan dira rankingsak kargatu. Saiatu berriro.'
         : 'No se pudieron cargar los rankings. Inténtalo de nuevo.',
-      autorDesconocido: t?.estanteria?.sinDatosCatalogo || (esEuskera ? 'Egile ezezaguna' : 'Autor desconocido'),
+      autorDesconocido:
+        t?.estanteria?.sinDatosCatalogo || (esEuskera ? 'Egile ezezaguna' : 'Autor desconocido'),
       sinTitulo: esEuskera ? 'Izenbururik gabe' : 'Sin título',
       reintentar: esEuskera ? 'Berriro saiatu' : 'Reintentar',
       premiadoBadge: esEuskera ? 'Saritua' : 'Premiado',
+      destacadoBadge: esEuskera ? 'Nabarmendua' : 'Selección',
     }),
     [esEuskera, t]
   )
@@ -181,7 +202,9 @@ const esEuskera = idioma === 'eu'
       // 1. Catálogo principal
       const { data: librosData, error: librosError } = await supabase
         .from('libros_catalogo')
-        .select('isbn, titulo, autor, portada_url, genero, sinopsis, premios, idioma, creado_en')
+        .select(
+          'isbn, titulo, autor, portada_url, genero, sinopsis, premios, idioma, destacado_ranking, creado_en'
+        )
         .limit(200)
 
       if (librosError) {
@@ -197,6 +220,7 @@ const esEuskera = idioma === 'eu'
         sinopsis: l.sinopsis || null,
         premios: l.premios || null,
         idioma: l.idioma || null,
+        destacado_ranking: Boolean(l.destacado_ranking),
         creado_en: l.creado_en || null,
       }))
 
@@ -210,7 +234,6 @@ const esEuskera = idioma === 'eu'
 
       setDeseosIsbns(new Set((deseosData || []).map((d) => d.isbn).filter(Boolean)))
 
-      // 3. Clubes del usuario y sus miembros
       // 3. Clubes del usuario y ejemplares compartidos en esos clubes via ejemplares_club
       const { data: membresiasUsuario } = await supabase
         .from('miembros_club')
@@ -228,10 +251,7 @@ const esEuskera = idioma === 'eu'
 
       const [{ data: clubesInfo }, { data: vinculosClub }] = await Promise.all([
         supabase.from('clubes').select('id, nombre').in('id', clubIds),
-        supabase
-          .from('ejemplares_club')
-          .select('ejemplar_id, club_id')
-          .in('club_id', clubIds),
+        supabase.from('ejemplares_club').select('ejemplar_id, club_id').in('club_id', clubIds),
       ])
 
       const nombresClubMap = new Map<string, string>()
@@ -368,7 +388,12 @@ const esEuskera = idioma === 'eu'
         const autor = libro.autor.toLowerCase()
         const premios = (libro.premios || '').toLowerCase()
         const genero = (libro.genero || '').toLowerCase()
-        if (!titulo.includes(q) && !autor.includes(q) && !premios.includes(q) && !genero.includes(q)) {
+        if (
+          !titulo.includes(q) &&
+          !autor.includes(q) &&
+          !premios.includes(q) &&
+          !genero.includes(q)
+        ) {
           return false
         }
       }
@@ -502,6 +527,12 @@ const esEuskera = idioma === 'eu'
         </div>
       </div>
 
+      {/* Explicación del criterio activo */}
+      <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-stone-100/90 border border-stone-200/70 text-[11px] text-stone-600">
+        <Info className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+        <span>{txt.criterioDesc[criterio]}</span>
+      </div>
+
       {/* Listado */}
       {cargando ? (
         <div className="bg-white border border-stone-200 rounded-2xl p-8 text-center text-xs text-stone-500">
@@ -577,10 +608,17 @@ const esEuskera = idioma === 'eu'
                       >
                         <Users className="w-2.5 h-2.5" />
                         <span>
-                            {tieneDisponible ? txt.disponibleClub : txt.prestadoClub} (
-                            {ejemplaresUnicosCount}{' '}
-                            {ejemplaresUnicosCount === 1 ? txt.enClubSingular : txt.enClubPlural})
-                            </span>
+                          {tieneDisponible ? txt.disponibleClub : txt.prestadoClub} (
+                          {ejemplaresUnicosCount}{' '}
+                          {ejemplaresUnicosCount === 1 ? txt.enClubSingular : txt.enClubPlural})
+                        </span>
+                      </span>
+                    )}
+
+                    {libro.destacado_ranking && (
+                      <span className="text-[10px] font-medium bg-emerald-50 text-emerald-800 px-2 py-0.5 rounded-full inline-flex items-center gap-1">
+                        <Sparkles className="w-2.5 h-2.5" />
+                        <span>{txt.destacadoBadge}</span>
                       </span>
                     )}
 
