@@ -76,6 +76,9 @@ interface LibroDeseo {
 export default function Home() {
   const [menuAbierto, setMenuAbierto] = useState(false)
 
+  export default function Home() {
+  const [menuAbierto, setMenuAbierto] = useState(false)
+
   useEffect(() => {
     if (!menuAbierto) return
     const onKeyDown = (e: KeyboardEvent) => {
@@ -84,6 +87,18 @@ export default function Home() {
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [menuAbierto])
+
+  const [mostrarVideoPortada, setMostrarVideoPortada] = useState(true)
+  const [videoSilenciado, setVideoSilenciado] = useState(true)
+
+  useEffect(() => {
+    if (user || !mostrarVideoPortada) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMostrarVideoPortada(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [user, mostrarVideoPortada])
 
   const { t, idioma } = useIdioma()
   const locale = idioma === 'eu' ? 'eu-ES' : 'es-ES'
@@ -731,6 +746,51 @@ export default function Home() {
             {t.login.aceptoPost}
           </p>
         </div>
+
+        {mostrarVideoPortada && (
+        <div
+          className="fixed inset-0 z-50 bg-stone-950/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setMostrarVideoPortada(false)}
+        >
+          <div
+            className="relative w-full max-w-[340px] bg-[#231F1B] rounded-3xl overflow-hidden shadow-2xl border border-[#E5DEC9]/30"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-3.5 py-2.5 bg-[#231F1B] text-[#FFFDF9]">
+              <span className="text-xs font-semibold tracking-tight">
+                Exlibris · Tu estantería compartida
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setVideoSilenciado((prev) => !prev)}
+                  className="px-2 py-1 rounded-lg text-[11px] bg-white/10 hover:bg-white/20 transition cursor-pointer"
+                >
+                  {videoSilenciado ? 'Activar audio' : 'Silenciar'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMostrarVideoPortada(false)}
+                  aria-label="Cerrar vídeo"
+                  className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <video
+              src="/promo-exlibris.mp4"
+              autoPlay
+              muted={videoSilenciado}
+              loop
+              playsInline
+              preload="metadata"
+              className="w-full max-h-[72vh] object-cover bg-black"
+            />
+          </div>
+        </div>
+      )}
       </main>
     )
   }
