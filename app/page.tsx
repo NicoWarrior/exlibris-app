@@ -742,7 +742,7 @@ export default function Home() {
                 }}
                 className="text-[11px] font-medium text-[#1F4D3B] hover:text-[#173B2D] underline underline-offset-2 cursor-pointer"
               >
-                Misión, visión y valores
+                {idioma === 'eu' ? 'Misioa, ikuspegia eta balioak' : 'Misión, visión y valores'}
               </button>
             </div>
 
