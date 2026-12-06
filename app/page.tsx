@@ -731,875 +731,162 @@ export default function Home() {
               </div>
             )}
           </form>
-          <div className="mt-5 pt-4 border-t border-[#E5DEC9]/70 space-y-2.5">
-          <div>
-            <button
-              type="button"
-              onClick={() => setMostrarMisionVision(true)}
-              className="text-[11px] font-medium text-[#1F4D3B] hover:text-[#173B2D] underline underline-offset-2 cursor-pointer"
-            >
-              Misión, visión y valores
-            </button>
-          </div>
 
-          <p className="text-[11px] text-[#7D7267] leading-relaxed">
-            {t.login.aceptoPre}
-            <Link
-              href="/privacidad"
-              className="text-[#1F4D3B] font-medium underline underline-offset-2 hover:text-[#173B2D] transition"
-            >
-              {t.login.terminosLink}
-            </Link>
-            {t.login.aceptoPost}
-          </p>
-        </div>
+          <div className="mt-5 pt-4 border-t border-[#E5DEC9]/70 space-y-2.5">
+            <div>
+              <button
+                type="button"
+                onClick={() => {
+                  setMostrarVideoPortada(false)
+                  setMostrarMisionVision(true)
+                }}
+                className="text-[11px] font-medium text-[#1F4D3B] hover:text-[#173B2D] underline underline-offset-2 cursor-pointer"
+              >
+                Misión, visión y valores
+              </button>
+            </div>
+
+            <p className="text-[11px] text-[#7D7267] leading-relaxed">
+              {t.login.aceptoPre}
+              <Link
+                href="/privacidad"
+                className="text-[#1F4D3B] font-medium underline underline-offset-2 hover:text-[#173B2D] transition"
+              >
+                {t.login.terminosLink}
+              </Link>
+              {t.login.aceptoPost}
+            </p>
+          </div>
         </div>
 
         {mostrarVideoPortada && (
-        <div
-          className="fixed inset-0 z-50 bg-stone-950/75 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setMostrarVideoPortada(false)}
-        >
           <div
-            className="relative w-full max-w-[340px] bg-[#231F1B] rounded-3xl overflow-hidden shadow-2xl border border-[#E5DEC9]/30"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-50 bg-stone-950/75 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setMostrarVideoPortada(false)}
           >
-            <div className="flex items-center justify-between px-3.5 py-2.5 bg-[#231F1B] text-[#FFFDF9]">
-              <span className="text-xs font-semibold tracking-tight">
-                Exlibris · Tu estantería compartida
-              </span>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setVideoSilenciado((prev) => !prev)}
-                  className="px-2 py-1 rounded-lg text-[11px] bg-white/10 hover:bg-white/20 transition cursor-pointer"
-                >
-                  {videoSilenciado ? 'Activar audio' : 'Silenciar'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMostrarVideoPortada(false)
-                    setMostrarMisionVision(true)
-                  }}
-                  className="text-[11px] font-medium text-[#1F4D3B] hover:text-[#173B2D] underline underline-offset-2 cursor-pointer"
-                >
-                  Misión, visión y valores
-                </button>
-              </div>
-            </div>
-
-            <video
-              src="/promo-exlibris.mp4"
-              autoPlay
-              muted={videoSilenciado}
-              loop
-              playsInline
-              preload="metadata"
-              className="w-full max-h-[72vh] object-cover bg-black"
-            />
-          </div>
-        </div>
-      )}
-      </main>
-    )
-  }
-
-  return (
-    <div className="min-h-screen bg-stone-50 pb-24">
-      <header className="bg-white border-b border-stone-200 sticky top-0 z-20">
-        <div className="max-w-3xl mx-auto px-3 sm:px-4 h-14 flex items-center justify-between gap-2 relative">
-          <div className="flex items-center gap-2 font-bold text-stone-900 text-base sm:text-lg min-w-0">
-            <img
-              src="/logo.png"
-              alt="Exlibris"
-              className="w-8 h-8 rounded-lg object-cover shrink-0 border border-stone-200/80"
-            />
-            <span className="truncate">Exlibris</span>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              data-tour="tour-perfil"
-              onClick={() => {
-                setMenuAbierto(false)
-                setShowPerfil(true)
-              }}
-              className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-stone-700 hover:bg-stone-100 border border-stone-200/80 flex items-center gap-1.5 cursor-pointer"
-              title={t.common.editarPerfilTitle}
+            <div
+              className="relative w-full max-w-[340px] bg-[#231F1B] rounded-3xl overflow-hidden shadow-2xl border border-[#E5DEC9]/30"
+              onClick={(e) => e.stopPropagation()}
             >
-              <UserCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
-              <span className="max-w-[110px] sm:max-w-[150px] truncate">
-                {aliasUsuario || t.common.miPerfil}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setMenuAbierto((prev) => !prev)}
-              aria-expanded={menuAbierto}
-              aria-label={t.common.menuOpcionesTitle}
-              title={t.common.menuOpcionesTitle}
-              className={`p-2 rounded-lg border transition cursor-pointer ${
-                menuAbierto
-                  ? 'bg-stone-900 text-white border-stone-900'
-                  : 'text-stone-700 bg-white hover:bg-stone-100 border-stone-200/80'
-              }`}
-            >
-              {menuAbierto ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-            </button>
-          </div>
-
-          {menuAbierto && (
-            <>
-              <div
-                className="fixed inset-0 z-20"
-                onClick={() => setMenuAbierto(false)}
-                aria-hidden="true"
-              />
-              <div className="absolute right-3 sm:right-4 top-16 w-72 bg-white border border-stone-200 rounded-2xl shadow-xl p-2 z-30 space-y-1">
-                <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-stone-50">
-                  <span className="text-xs font-medium text-stone-600">
-                    {t.common.idiomaLabel}
-                  </span>
-                  <SelectorIdioma />
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuAbierto(false)
-                    setVerGuiaManual(true)
-                  }}
-                  className="w-full px-3 py-2.5 rounded-xl text-left text-xs font-medium text-stone-700 hover:bg-stone-100 flex items-center gap-2.5 cursor-pointer transition"
-                >
-                  <Compass className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>{t.common.verTour}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await handleActivarNotificaciones()
-                    setMenuAbierto(false)
-                  }}
-                  disabled={activandoPush}
-                  className="w-full px-3 py-2.5 rounded-xl text-left text-xs font-medium text-stone-700 hover:bg-stone-100 flex items-center justify-between gap-2 cursor-pointer transition disabled:opacity-50"
-                >
-                  <span className="flex items-center gap-2.5 min-w-0">
-                    {pushActivo ? (
-                      <BellRing className="w-4 h-4 text-emerald-700 shrink-0" />
-                    ) : (
-                      <Bell className="w-4 h-4 text-amber-600 shrink-0" />
-                    )}
-                    <span className="truncate">
-                      {activandoPush
-                        ? t.common.activandoNotificacionesLabel
-                        : pushActivo
-                        ? t.common.notificacionesActivadasLabel
-                        : t.common.activarNotificacionesLabel}
-                    </span>
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuAbierto(false)
-                    setShowFeedback(true)
-                  }}
-                  className="w-full px-3 py-2.5 rounded-xl text-left text-xs font-medium text-stone-700 hover:bg-stone-100 flex items-center gap-2.5 cursor-pointer transition"
-                >
-                  <MessageSquarePlus className="w-4 h-4 text-stone-500 shrink-0" />
-                  <span className="truncate">{t.common.feedbackTitle}</span>
-                </button>
-
-                <div className="border-t border-stone-100 pt-1 mt-1">
+              <div className="flex items-center justify-between px-3.5 py-2.5 bg-[#231F1B] text-[#FFFDF9]">
+                <span className="text-xs font-semibold tracking-tight">
+                  Exlibris · Tu estantería compartida
+                </span>
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={async () => {
-                      setMenuAbierto(false)
-                      await handleLogout()
-                    }}
-                    className="w-full px-3 py-2.5 rounded-xl text-left text-xs font-medium text-red-600 hover:bg-red-50 flex items-center gap-2.5 cursor-pointer transition"
+                    onClick={() => setVideoSilenciado((prev) => !prev)}
+                    className="px-2 py-1 rounded-lg text-[11px] bg-white/10 hover:bg-white/20 transition cursor-pointer"
                   >
-                    <LogOut className="w-4 h-4 shrink-0" />
-                    <span>{t.common.cerrarSesion}</span>
+                    {videoSilenciado ? 'Activar audio' : 'Silenciar'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMostrarVideoPortada(false)}
+                    aria-label="Cerrar vídeo"
+                    className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
                   </button>
                 </div>
               </div>
-            </>
-          )}
-        </div>
-      </header>
 
-      <main className="max-w-3xl mx-auto px-4 pt-5">
-        <InstalarAppBanner />
-        {tab === 'estanteria' && (
-          <>
-            <div className="flex items-center justify-between gap-2 mb-4">
-              <div className="min-w-0">
-                <h1 className="text-lg font-bold text-stone-900 truncate">{t.estanteria.titulo}</h1>
-                <p className="text-xs text-stone-500 truncate">
-                  {misLibros.length}{' '}
-                  {misLibros.length === 1
-                    ? t.estanteria.ejemplarSingular
-                    : t.estanteria.ejemplarPlural}
-                  {misLibros.length > 0 && (
-                    <span>
-                      {' '}
-                      · {resumenContadores.disponibles} {t.estanteria.enCasa}
-                      {resumenContadores.prestados > 0 &&
-                        ` · ${resumenContadores.prestados} ${t.estanteria.prestados}`}
-                    </span>
-                  )}
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  data-tour="tour-compartir-estanteria"
-                  onClick={() => setShowCompartirEstanteria(true)}
-                  className="py-2 px-3 bg-white hover:bg-stone-100 text-stone-800 border border-stone-200 font-medium rounded-xl text-xs flex items-center gap-1.5 shadow-2xs transition cursor-pointer"
-                >
-                  <QrCode className="w-4 h-4 text-emerald-700" />
-                  <span className="hidden sm:inline">Compartir</span>
-                </button>
-
-                <button
-                  data-tour="tour-anadir-libro"
-                  onClick={() => setShowScanner(true)}
-                  className="py-2 px-3.5 bg-emerald-700 hover:bg-emerald-800 text-white font-medium rounded-xl text-xs flex items-center gap-1.5 shadow-sm transition cursor-pointer"
-                >
-                  <ScanBarcode className="w-4 h-4" />
-                  <span>{t.estanteria.escanearIsbn}</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-1.5 bg-stone-200/70 p-1 rounded-xl text-xs font-semibold mb-4">
-              <button
-                type="button"
-                onClick={() => setSubTabEstanteria('propios')}
-                className={`py-1.5 rounded-lg transition cursor-pointer ${
-                  subTabEstanteria === 'propios'
-                    ? 'bg-white text-stone-900 shadow-2xs'
-                    : 'text-stone-600 hover:text-stone-900'
-                }`}
-              >
-                {t.estanteria.misLibros} ({misLibros.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setSubTabEstanteria('deseos')}
-                className={`py-1.5 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer ${
-                  subTabEstanteria === 'deseos'
-                    ? 'bg-white text-stone-900 shadow-2xs'
-                    : 'text-stone-600 hover:text-stone-900'
-                }`}
-              >
-                <Bookmark className="w-3.5 h-3.5 text-amber-600" />
-                <span>
-                  {t.estanteria.meLoApunto} ({listaDeseos.length})
-                </span>
-              </button>
-            </div>
-
-            {subTabEstanteria === 'deseos' ? (
-              listaDeseos.length === 0 ? (
-                <div className="bg-white border border-dashed border-stone-300 rounded-2xl p-10 text-center">
-                  <Bookmark className="w-10 h-10 text-stone-300 mx-auto mb-3" />
-                  <h2 className="font-semibold text-stone-800 mb-1 text-sm">
-                    {t.estanteria.deseosVaciaTitulo}
-                  </h2>
-                  <p className="text-xs text-stone-500 max-w-xs mx-auto">
-                    {t.estanteria.deseosVaciaDesc}
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-2.5">
-                  {listaDeseos.map((deseo) => {
-                    const disponibleAhora = deseo.estado_actual === 'disponible'
-                    return (
-                      <div
-                        key={deseo.id}
-                        className="bg-white rounded-xl border border-stone-200 p-3 flex items-center gap-3"
-                      >
-                        <div className="w-11 h-16 rounded-lg overflow-hidden bg-stone-100 shrink-0">
-                          <PortadaLibro
-                            src={deseo.portada_url}
-                            alt={deseo.titulo}
-                            isbn={deseo.isbn}
-                          />
-                        </div>
-
-                        <div className="flex-1 min-w-0">
-                          <h3 className="font-semibold text-stone-900 text-xs line-clamp-1">
-                            {deseo.titulo}
-                          </h3>
-                          <p className="text-[11px] text-stone-500 truncate mt-0.5">
-                            {deseo.autor}
-                          </p>
-                          <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                            {deseo.propietario_nombre && (
-                              <span className="text-[10px] text-stone-500">
-                                {t.estanteria.dePropietario}{' '}
-                                <strong className="text-stone-700">
-                                  {deseo.propietario_nombre}
-                                </strong>
-                              </span>
-                            )}
-                            {deseo.estado_actual && (
-                              <span
-                                className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                                  disponibleAhora
-                                    ? 'bg-emerald-100 text-emerald-800'
-                                    : 'bg-amber-100 text-amber-800'
-                                }`}
-                              >
-                                {disponibleAhora
-                                  ? t.estanteria.disponibleAhora
-                                  : t.estanteria.prestadoAhora}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {disponibleAhora && deseo.ejemplar_id && deseo.propietario_id && (
-                            <button
-                              type="button"
-                              onClick={() => pedirDesdeDeseos(deseo)}
-                              disabled={pidiendoDeseoId === deseo.id}
-                              className="py-1.5 px-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
-                            >
-                              <Send className="w-3 h-3" />
-                              <span>
-                                {pidiendoDeseoId === deseo.id
-                                  ? t.estanteria.pidiendo
-                                  : t.estanteria.pedir}
-                              </span>
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => eliminarDeseo(deseo.id)}
-                            title={t.estanteria.quitarDeseoTitle}
-                            className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition cursor-pointer"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              )
-            ) : misLibros.length === 0 ? (
-              <div className="bg-white border border-dashed border-stone-300 rounded-2xl p-10 text-center">
-                <BookOpen className="w-10 h-10 text-stone-300 mx-auto mb-3" />
-                <h2 className="font-semibold text-stone-800 mb-1 text-sm">
-                  {t.estanteria.estanteriaVaciaTitulo}
-                </h2>
-                <p className="text-xs text-stone-500 mb-5 max-w-xs mx-auto">
-                  {t.estanteria.estanteriaVaciaDesc}
-                </p>
-                <button
-                  onClick={() => setShowScanner(true)}
-                  className="py-2 px-4 bg-stone-900 text-white text-xs font-medium rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" />
-                  {t.estanteria.anadirPrimerLibro}
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-3.5">
-                <div className="flex items-center gap-2">
-                  <div className="relative flex-1">
-                    <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={busquedaEstanteria}
-                      onChange={(e) => setBusquedaEstanteria(e.target.value)}
-                      placeholder={t.estanteria.buscarPlaceholder}
-                      className="w-full pl-9 pr-8 py-2 bg-white border border-stone-200 rounded-xl text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-emerald-600"
-                    />
-                    {busquedaEstanteria && (
-                      <button
-                        type="button"
-                        onClick={() => setBusquedaEstanteria('')}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="flex items-center bg-white border border-stone-200 rounded-xl p-0.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setVistaEstanteria('grid')}
-                      className={`p-1.5 rounded-lg transition cursor-pointer ${
-                        vistaEstanteria === 'grid'
-                          ? 'bg-emerald-700 text-white'
-                          : 'text-stone-500 hover:text-stone-800'
-                      }`}
-                      title={t.estanteria.vistaGridTitle}
-                    >
-                      <LayoutGrid className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setVistaEstanteria('lista')}
-                      className={`p-1.5 rounded-lg transition cursor-pointer ${
-                        vistaEstanteria === 'lista'
-                          ? 'bg-emerald-700 text-white'
-                          : 'text-stone-500 hover:text-stone-800'
-                      }`}
-                      title={t.estanteria.vistaListaTitle}
-                    >
-                      <List className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
-                    {(
-                      [
-                        { id: 'todos', label: `${t.estanteria.filtroTodos} (${misLibros.length})` },
-                        {
-                          id: 'disponible',
-                          label: `${t.estanteria.filtroEnCasa} (${resumenContadores.disponibles})`,
-                        },
-                        {
-                          id: 'prestado',
-                          label: `${t.estanteria.filtroPrestados} (${resumenContadores.prestados})`,
-                        },
-                      ] as const
-                    ).map((f) => (
-                      <button
-                        key={f.id}
-                        type="button"
-                        onClick={() => setEstadoFiltro(f.id)}
-                        className={`px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition cursor-pointer ${
-                          estadoFiltro === f.id
-                            ? 'bg-stone-900 text-white'
-                            : 'bg-white text-stone-600 border border-stone-200 hover:bg-stone-100'
-                        }`}
-                      >
-                        {f.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  {generosEstanteria.length > 2 && (
-                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-                      {generosEstanteria.map((gen) => (
-                        <button
-                          key={gen}
-                          type="button"
-                          onClick={() => setGeneroFiltro(gen)}
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap transition cursor-pointer ${
-                            generoFiltro === gen
-                              ? 'bg-emerald-700 text-white shadow-2xs'
-                              : 'bg-stone-200/70 text-stone-700 hover:bg-stone-200'
-                          }`}
-                        >
-                          {gen === 'Todos' ? t.estanteria.generoTodos : traducirGenero(gen)}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {librosFiltrados.length === 0 ? (
-                  <div className="bg-white border border-stone-200 rounded-2xl p-8 text-center">
-                    <p className="text-xs font-semibold text-stone-700">
-                      {t.estanteria.sinResultadosFiltro}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBusquedaEstanteria('')
-                        setEstadoFiltro('todos')
-                        setGeneroFiltro('Todos')
-                      }}
-                      className="mt-3 px-3 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-lg text-xs font-medium cursor-pointer"
-                    >
-                      {t.estanteria.limpiarFiltros}
-                    </button>
-                  </div>
-                ) : vistaEstanteria === 'grid' ? (
-                  <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-5 gap-2.5 sm:gap-3">
-                    {librosFiltrados.map((item) => (
-                      <div
-                        key={item.id}
-                        onClick={() => abrirDetalleLibro(item)}
-                        className="group bg-white rounded-xl border border-stone-200/90 overflow-hidden shadow-2xs flex flex-col cursor-pointer hover:border-emerald-500 hover:shadow-sm transition"
-                      >
-                        <div className="aspect-[2/3] bg-stone-100 relative overflow-hidden">
-                          <PortadaLibro
-                            src={item.libros_catalogo?.portada_url}
-                            alt={item.libros_catalogo?.titulo || 'Libro'}
-                            isbn={item.libros_catalogo?.isbn}
-                          />
-
-                          <div className="absolute top-1.5 left-1.5 flex flex-col gap-1">
-                            {item.libros_catalogo?.premios && (
-                              <span
-                                title={item.libros_catalogo.premios}
-                                className="bg-amber-400/95 text-amber-950 p-1 rounded-full shadow-xs"
-                              >
-                                <Award className="w-2.5 h-2.5" />
-                              </span>
-                            )}
-                            {item.visible_local && (
-                              <span
-                                title={t.estanteria.visibleBarrioTitle}
-                                className="bg-sky-600/95 text-white p-1 rounded-full shadow-xs"
-                              >
-                                <MapPin className="w-2.5 h-2.5" />
-                              </span>
-                            )}
-                          </div>
-
-                          {item.estado === 'disponible' ? (
-                            <span
-                              title={t.estanteria.disponibleEnCasaTitle}
-                              className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white shadow-xs"
-                            />
-                          ) : (
-                            <span
-                              className={`absolute bottom-1.5 inset-x-1.5 text-center text-[9px] font-bold py-0.5 px-1.5 rounded-md shadow-xs truncate ${
-                                item.estado === 'prestado'
-                                  ? 'bg-blue-600/95 text-white'
-                                  : 'bg-amber-500/95 text-white'
-                              }`}
-                            >
-                              {item.estado === 'prestado'
-                                ? t.estanteria.estadoPrestado
-                                : t.estanteria.estadoNoDispCorto}
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="p-2 flex-1 flex flex-col justify-between">
-                          <h3 className="font-semibold text-stone-900 text-[11px] leading-snug line-clamp-2 group-hover:text-emerald-800 transition">
-                            {item.libros_catalogo?.titulo}
-                          </h3>
-                          <p className="text-[10px] text-stone-500 mt-0.5 truncate">
-                            {item.libros_catalogo?.autor}
-                          </p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {librosFiltrados.map((item) => (
-                      <div
-                        key={item.id}
-                        onClick={() => abrirDetalleLibro(item)}
-                        className="bg-white rounded-xl border border-stone-200 p-2.5 flex items-center gap-3 cursor-pointer hover:border-emerald-500 transition"
-                      >
-                        <div className="w-11 h-16 rounded-lg overflow-hidden bg-stone-100 shrink-0 relative">
-                          <PortadaLibro
-                            src={item.libros_catalogo?.portada_url}
-                            alt={item.libros_catalogo?.titulo || 'Libro'}
-                            isbn={item.libros_catalogo?.isbn}
-                          />
-                        </div>
-
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-start justify-between gap-2">
-                            <h3 className="font-semibold text-stone-900 text-xs line-clamp-1">
-                              {item.libros_catalogo?.titulo}
-                            </h3>
-                            <span
-                              className={`shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                                item.estado === 'disponible'
-                                  ? 'bg-emerald-100 text-emerald-800'
-                                  : item.estado === 'prestado'
-                                  ? 'bg-blue-100 text-blue-800'
-                                  : 'bg-amber-100 text-amber-800'
-                              }`}
-                            >
-                              {item.estado === 'disponible'
-                                ? t.estanteria.estadoDisponible
-                                : item.estado === 'prestado'
-                                ? t.estanteria.estadoPrestado
-                                : t.estanteria.estadoNoDisponible}
-                            </span>
-                          </div>
-
-                          <p className="text-[11px] text-stone-500 truncate mt-0.5">
-                            {item.libros_catalogo?.autor}
-                          </p>
-
-                          <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                            {item.libros_catalogo?.genero && (
-                              <span className="text-[10px] font-medium bg-stone-100 text-stone-600 px-2 py-0.5 rounded-md">
-                                {traducirGenero(item.libros_catalogo.genero)}
-                              </span>
-                            )}
-                            {item.visible_local && (
-                              <span className="text-[10px] font-medium bg-sky-50 text-sky-700 px-2 py-0.5 rounded-md inline-flex items-center gap-1">
-                                <MapPin className="w-2.5 h-2.5" />
-                                {t.estanteria.badgeBarrio}
-                              </span>
-                            )}
-                            {item.libros_catalogo?.premios && (
-                              <span className="text-[10px] font-medium bg-amber-50 text-amber-800 px-2 py-0.5 rounded-md inline-flex items-center gap-1">
-                                <Award className="w-2.5 h-2.5" />
-                                {t.estanteria.badgePremiado}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </>
-        )}
-
-        {tab === 'clubes' && (
-          <ClubesTab
-            userId={user.id}
-            codigoInvitacionUrl={codigoClubPendiente}
-            onConsumirCodigoUrl={() => setCodigoClubPendiente(null)}
-            onSolicitado={() => cargarDatos(user.id)}
-          />
-        )}
-        {tab === 'amigos' && (
-          <AmigosTab
-            userId={user.id}
-            codigoAmigoUrl={codigoAmigoPendiente}
-            onConsumirCodigoUrl={() => setCodigoAmigoPendiente(null)}
-            onSolicitado={() => cargarDatos(user.id)}
-          />
-        )}
-        {tab === 'barrio' && (
-          <ExplorarLocalTab
-            userId={user.id}
-            onAbrirPerfil={() => setShowPerfil(true)}
-            onSolicitado={() => cargarDatos(user.id)}
-          />
-        )}
-
-        {tab === 'prestamos' && (
-          <PrestamosTab userId={user.id} onCambioEstado={() => cargarDatos(user.id)} />
-        )}
-      </main>
-
-      <nav className="fixed bottom-0 inset-x-0 bg-white border-t border-stone-200 z-20">
-        <div className="max-w-3xl mx-auto grid grid-cols-5 h-16">
-          <button
-            onClick={() => setTab('estanteria')}
-            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium cursor-pointer ${
-              tab === 'estanteria' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
-            }`}
-          >
-            <BookOpen className="w-5 h-5" />
-            <span>{t.nav.estanteria}</span>
-          </button>
-
-          <button
-            data-tour="tour-tab-clubes"
-            onClick={() => setTab('clubes')}
-            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium cursor-pointer ${
-              tab === 'clubes' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
-            }`}
-          >
-            <Users className="w-5 h-5" />
-            <span>{t.nav.clubes}</span>
-          </button>
-
-          <button
-            type="button"
-            data-tour="tour-tab-amigos"
-            onClick={() => setTab('amigos')}
-            className={`flex flex-col items-center justify-center gap-1 text-[10px] font-medium cursor-pointer ${
-              tab === 'amigos' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
-            }`}
-          >
-            <UserPlus className="w-5 h-5" />
-            <span className="truncate max-w-full px-1">{t.nav.amigos}</span>
-          </button>
-
-          <button
-            data-tour="tour-tab-barrio"
-            onClick={() => setTab('barrio')}
-            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium cursor-pointer ${
-              tab === 'barrio' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
-            }`}
-          >
-            <MapPin className="w-5 h-5" />
-            <span>{t.nav.barrio}</span>
-          </button>
-
-          <button
-            data-tour="tour-tab-prestamos"
-            onClick={() => setTab('prestamos')}
-            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium relative cursor-pointer ${
-              tab === 'prestamos' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
-            }`}
-          >
-            <div className="relative">
-              <ArrowLeftRight className="w-5 h-5" />
-              {notificacionesPrestamosCount > 0 && (
-                <span className="absolute -top-1.5 -right-2.5 bg-red-600 text-white text-[9px] font-bold min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center shadow-xs">
-                  {notificacionesPrestamosCount > 99 ? '99+' : notificacionesPrestamosCount}
-                </span>
-              )}
-            </div>
-            <span>{t.nav.prestamos}</span>
-          </button>
-        </div>
-      </nav>
-
-      {showScanner && (
-        <IsbnScanner
-          userId={user.id}
-          onClose={() => setShowScanner(false)}
-          onBookAdded={() => cargarDatos(user.id)}
-        />
-      )}
-
-      <LibroModal
-        libro={libroSeleccionado}
-        onClose={() => setLibroSeleccionado(null)}
-        onActualizado={() => cargarDatos(user.id)}
-      />
-
-      <PerfilModal
-        isOpen={showPerfil}
-        userId={user.id}
-        userEmail={user.email || ''}
-        defaultName={aliasUsuario}
-        onClose={() => setShowPerfil(false)}
-        onPerfilGuardado={(nuevoAlias) => setAliasUsuario(nuevoAlias)}
-      />
-
-      <FeedbackModal
-        abierto={showFeedback}
-        onClose={() => setShowFeedback(false)}
-        userId={user.id}
-        nombreUsuario={aliasUsuario || user.email || t.common.usuarioFallback}
-        pantallaActual={etiquetasPantalla[tab]}
-      />
-
-      <TourGuia
-        userId={user.id}
-        abiertoManual={verGuiaManual}
-        onCerrarManual={() => setVerGuiaManual(false)}
-        onCambiarTab={(tab) => {
-            if (
-              tab === 'estanteria' ||
-              tab === 'amigos' ||
-              tab === 'clubes' ||
-              tab === 'barrio' ||
-              tab === 'prestamos'
-            ) {
-              setTab(tab)
-            }
-          }}
-      />
-      {showCompartirEstanteria && (
-        <CompartirEstanteriaModal
-          userId={user.id}
-          onClose={() => setShowCompartirEstanteria(false)}
-        />
-      )}
-
-      {mostrarMisionVision && (
-        <div
-          className="fixed inset-0 z-[60] bg-stone-950/65 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setMostrarMisionVision(false)}
-        >
-          <div
-            className="relative w-full max-w-lg max-h-[85vh] overflow-y-auto bg-[#FFFDF9] text-[#231F1B] rounded-3xl p-6 shadow-2xl border border-[#E5DEC9] text-left"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#E5DEC9]">
-              <div>
-                <h2 className="text-lg font-bold tracking-tight text-[#231F1B]">
-                  Misión, visión y valores
-                </h2>
-                <p className="text-xs text-[#6B6156] mt-0.5">
-                  Por qué existe Exlibris y qué criterio guía la plataforma.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMostrarMisionVision(false)}
-                aria-label="Cerrar"
-                className="p-1.5 rounded-xl text-[#5C5349] hover:bg-[#F3ECE0] transition cursor-pointer shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-4 mt-4 text-xs leading-relaxed text-[#4A4238]">
-              <section className="bg-[#F6F1E7] border border-[#E5DEC9] rounded-2xl p-4">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-[#1F4D3B] mb-1">
-                  Misión
-                </h3>
-                <p>
-                  Convertir las estanterías privadas en bibliotecas vivas y compartidas, facilitando que los
-                  libros físicos circulen con confianza entre amigos, clubes de lectura y vecinos.
-                </p>
-              </section>
-
-              <section className="bg-[#F6F1E7] border border-[#E5DEC9] rounded-2xl p-4">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-[#1F4D3B] mb-1">
-                  Visión
-                </h3>
-                <p>
-                  Ser la red de lectura de proximidad de referencia, donde cada barrio y cada comunidad
-                  pueda descubrir qué se está leyendo a su alrededor, compartir ejemplares sin fricciones y
-                  mantener viva la cultura local.
-                </p>
-              </section>
-
-              <section className="space-y-2.5 pt-1">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-[#1F4D3B]">
-                  Valores
-                </h3>
-                <ul className="space-y-2 list-disc pl-4">
-                  <li>
-                    <strong className="text-[#231F1B]">Confianza frente a anonimato:</strong> priorizamos
-                    vínculos reales —amigos, clubes y cercanía— frente a perfiles anónimos.
-                  </li>
-                  <li>
-                    <strong className="text-[#231F1B]">El libro como objeto vivo:</strong> no va de
-                    compraventa, sino de prestar, recomendar y devolver para que cada ejemplar sume
-                    lecturas.
-                  </li>
-                  <li>
-                    <strong className="text-[#231F1B]">Proximidad y arraigo cultural:</strong> apostamos
-                    por el tejido local, la agenda literaria cercana y el respeto a lenguas como el
-                    euskera y el castellano.
-                  </li>
-                  <li>
-                    <strong className="text-[#231F1B]">Sencillez sin ruido:</strong> herramientas rápidas
-                    para catalogar y prestar, sin algoritmos adictivos ni métricas de escaparate.
-                  </li>
-                  <li>
-                    <strong className="text-[#231F1B]">Sostenibilidad práctica:</strong> dar más vida a
-                    los libros ya impresos en casa antes de acumular o comprar por inercia.
-                  </li>
-                </ul>
-              </section>
+              <video
+                src="/promo-exlibris.mp4"
+                autoPlay
+                muted={videoSilenciado}
+                loop
+                playsInline
+                preload="metadata"
+                className="w-full max-h-[72vh] object-cover bg-black"
+              />
             </div>
           </div>
-        </div>
-      )}
-    </div>
-  )
-}
+        )}
+
+        {mostrarMisionVision && (
+          <div
+            className="fixed inset-0 z-[60] bg-stone-950/65 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setMostrarMisionVision(false)}
+          >
+            <div
+              className="relative w-full max-w-lg max-h-[85vh] overflow-y-auto bg-[#FFFDF9] text-[#231F1B] rounded-3xl p-6 shadow-2xl border border-[#E5DEC9] text-left"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#E5DEC9]">
+                <div>
+                  <h2 className="text-lg font-bold tracking-tight text-[#231F1B]">
+                    Misión, visión y valores
+                  </h2>
+                  <p className="text-xs text-[#6B6156] mt-0.5">
+                    Por qué existe Exlibris y qué criterio guía la plataforma.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMostrarMisionVision(false)}
+                  aria-label="Cerrar"
+                  className="p-1.5 rounded-xl text-[#5C5349] hover:bg-[#F3ECE0] transition cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="space-y-4 mt-4 text-xs leading-relaxed text-[#4A4238]">
+                <section className="bg-[#F6F1E7] border border-[#E5DEC9] rounded-2xl p-4">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#1F4D3B] mb-1">
+                    Misión
+                  </h3>
+                  <p>
+                    Convertir las estanterías privadas en bibliotecas vivas y compartidas, facilitando que los
+                    libros físicos circulen con confianza entre amigos, clubes de lectura y vecinos.
+                  </p>
+                </section>
+
+                <section className="bg-[#F6F1E7] border border-[#E5DEC9] rounded-2xl p-4">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#1F4D3B] mb-1">
+                    Visión
+                  </h3>
+                  <p>
+                    Ser la red de lectura de proximidad de referencia, donde cada barrio y cada comunidad
+                    pueda descubrir qué se está leyendo a su alrededor, compartir ejemplares sin fricciones y
+                    mantener viva la cultura local.
+                  </p>
+                </section>
+
+                <section className="space-y-2.5 pt-1">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#1F4D3B]">
+                    Valores
+                  </h3>
+                  <ul className="space-y-2 list-disc pl-4">
+                    <li>
+                      <strong className="text-[#231F1B]">Confianza frente a anonimato:</strong> priorizamos
+                      vínculos reales —amigos, clubes y cercanía— frente a perfiles anónimos.
+                    </li>
+                    <li>
+                      <strong className="text-[#231F1B]">El libro como objeto vivo:</strong> no va de
+                      compraventa, sino de prestar, recomendar y devolver para que cada ejemplar sume
+                      lecturas.
+                    </li>
+                    <li>
+                      <strong className="text-[#231F1B]">Proximidad y arraigo cultural:</strong> apostamos
+                      por el tejido local, la agenda literaria cercana y el respeto a lenguas como el
+                      euskera y el castellano.
+                    </li>
+                    <li>
+                      <strong className="text-[#231F1B]">Sencillez sin ruido:</strong> herramientas rápidas
+                      para catalogar y prestar, sin algoritmos adictivos ni métricas de escaparate.
+                    </li>
+                    <li>
+                      <strong className="text-[#231F1B]">Sostenibilidad práctica:</strong> dar más vida a
+                      los libros ya impresos en casa antes de acumular o comprar por inercia.
+                    </li>
+                  </ul>
+                </section>
+              </div>
+            </div>
+          </div>
+        )}
+      </main>
+    )
+  }}
