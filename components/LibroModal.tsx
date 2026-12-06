@@ -6,6 +6,7 @@ import {
   Bookmark,
   Check,
   Edit3,
+  Eye,
   Save,
   Send,
   Trash2,
@@ -58,6 +59,8 @@ interface LibroModalProps {
   onActualizado: () => void
 }
 
+const ESTADOS_EJEMPLAR = ['disponible', 'prestado', 'no_disponible'] as const
+
 export default function LibroModal({
   libro,
   onClose,
@@ -84,6 +87,7 @@ export default function LibroModal({
 
   const [ejemplarSeleccionadoId, setEjemplarSeleccionadoId] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
+  const [cambiandoEstadoRapido, setCambiandoEstadoRapido] = useState(false)
   const [solicitando, setSolicitando] = useState(false)
   const [guardandoDeseo, setGuardandoDeseo] = useState(false)
   const [enDeseos, setEnDeseos] = useState(false)
@@ -219,6 +223,50 @@ export default function LibroModal({
     (ejemplarActivoClub
       ? ejemplarActivoClub.estado === 'disponible'
       : Boolean(libro.ejemplarId) && (libro.estado || 'disponible') === 'disponible')
+
+  const etiquetaEstado = (val: string) =>
+    val === 'disponible'
+      ? t.estanteria.estadoDisponible
+      : val === 'prestado'
+      ? t.estanteria.estadoPrestado
+      : t.estanteria.estadoNoDisponible
+
+  const handleCambioEstadoRapido = async (nuevoEstado: string) => {
+    if (!libro.ejemplarId || nuevoEstado === estado || cambiandoEstadoRapido || guardando) {
+      return
+    }
+    const estadoAnterior = estado
+    setEstado(nuevoEstado)
+    setCambiandoEstadoRapido(true)
+    setMensajeFeedback(null)
+
+    try {
+      const { error } = await supabase
+        .from('ejemplares')
+        .update({ estado: nuevoEstado })
+        .eq('id', libro.ejemplarId)
+
+      if (error) throw error
+
+      setMensajeFeedback({
+        tipo: 'ok',
+        texto: esEuskera
+          ? `Egoera eguneratuta: ${etiquetaEstado(nuevoEstado)}.`
+          : `Estado actualizado a ${etiquetaEstado(nuevoEstado)}.`,
+      })
+      onActualizado()
+    } catch {
+      setEstado(estadoAnterior)
+      setMensajeFeedback({
+        tipo: 'error',
+        texto: esEuskera
+          ? 'Ezin izan da egoera aldatu.'
+          : 'No se pudo actualizar el estado.',
+      })
+    } finally {
+      setCambiandoEstadoRapido(false)
+    }
+  }
 
   const toggleClubCompartido = (clubId: string) => {
     setClubesCompartidosIds((prev) => {
@@ -543,11 +591,7 @@ export default function LibroModal({
                           : 'bg-amber-100 text-amber-800'
                       }`}
                     >
-                      {estado === 'disponible'
-                        ? t.estanteria.estadoDisponible
-                        : estado === 'prestado'
-                        ? t.estanteria.estadoPrestado
-                        : t.estanteria.estadoNoDisponible}
+                      {etiquetaEstado(estado)}
                     </span>
                   )}
                 </div>
@@ -555,6 +599,50 @@ export default function LibroModal({
             )}
           </div>
         </div>
+
+        {/* Selector rápido de estado del ejemplar propio (fuera del modo edición) */}
+        {esPropio && !editando && (
+          <div className="mt-4 bg-stone-50 border border-stone-200/80 rounded-2xl p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-stone-800">
+                {esEuskera ? 'Alearen egoera' : 'Estado del ejemplar'}
+              </span>
+              {cambiandoEstadoRapido && (
+                <span className="text-[10px] text-stone-400">
+                  {esEuskera ? 'Gordetzen...' : 'Actualizando...'}
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5">
+              {ESTADOS_EJEMPLAR.map((opcion) => {
+                const activo = estado === opcion
+                const claseActiva =
+                  opcion === 'disponible'
+                    ? 'bg-emerald-700 text-white border-emerald-700'
+                    : opcion === 'prestado'
+                    ? 'bg-blue-700 text-white border-blue-700'
+                    : 'bg-amber-600 text-white border-amber-600'
+
+                return (
+                  <button
+                    key={opcion}
+                    type="button"
+                    disabled={cambiandoEstadoRapido || guardando}
+                    onClick={() => handleCambioEstadoRapido(opcion)}
+                    className={`py-1.5 px-2 rounded-xl text-[11px] font-semibold border transition cursor-pointer disabled:opacity-60 truncate ${
+                      activo
+                        ? `${claseActiva} shadow-2xs`
+                        : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-100'
+                    }`}
+                  >
+                    {etiquetaEstado(opcion)}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Ejemplares disponibles o presentes en tus clubes (vista de lector) */}
         {!esPropio && ejemplaresClub.length > 0 && (
@@ -606,7 +694,7 @@ export default function LibroModal({
           </div>
         )}
 
-        {/* 1. Compartir ejemplar propio en clubes (vista de propietario) */}
+        {/* Compartir ejemplar propio en clubes (vista de propietario) */}
         {esPropio && (
           <div className="mt-4 bg-stone-50 border border-stone-200/80 rounded-2xl p-3.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
@@ -677,7 +765,78 @@ export default function LibroModal({
           </div>
         )}
 
-        {/* 2. Estado, visibilidad (Barrio y Amigos), premios y sinopsis */}
+        {/* Visibilidad en Barrio y Amigos en vista de lectura */}
+        {esPropio && !editando && (
+          <div className="mt-3 bg-stone-50 border border-stone-200/80 rounded-2xl p-3.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-800">
+                <Eye className="w-3.5 h-3.5 text-emerald-700" />
+                <span>
+                  {esEuskera ? 'Ikusgarritasuna' : 'Visibilidad'}
+                </span>
+              </div>
+              <span className="text-[10px] text-stone-500">
+                {esEuskera
+                  ? 'Sakatu "Editatu" aldatzeko'
+                  : 'Pulsa "Editar" para cambiar'}
+              </span>
+            </div>
+
+            <div className="space-y-1.5">
+              <div
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl border text-xs ${
+                  visibleLocal
+                    ? 'bg-emerald-50/90 border-emerald-300 text-stone-900 font-medium'
+                    : 'bg-white border-stone-200 text-stone-600'
+                }`}
+              >
+                <span className="truncate">{t.estanteria.badgeBarrio}</span>
+                <span
+                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
+                    visibleLocal
+                      ? 'bg-emerald-700 text-white'
+                      : 'bg-stone-100 text-stone-500'
+                  }`}
+                >
+                  {visibleLocal
+                    ? esEuskera
+                      ? 'Partekatuta'
+                      : 'Compartido'
+                    : esEuskera
+                    ? 'Ez'
+                    : 'No'}
+                </span>
+              </div>
+
+              <div
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl border text-xs ${
+                  visibleAmigos
+                    ? 'bg-emerald-50/90 border-emerald-300 text-stone-900 font-medium'
+                    : 'bg-white border-stone-200 text-stone-600'
+                }`}
+              >
+                <span className="truncate">{esEuskera ? 'Lagunak' : 'Amigos'}</span>
+                <span
+                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
+                    visibleAmigos
+                      ? 'bg-emerald-700 text-white'
+                      : 'bg-stone-100 text-stone-500'
+                  }`}
+                >
+                  {visibleAmigos
+                    ? esEuskera
+                      ? 'Partekatuta'
+                      : 'Compartido'
+                    : esEuskera
+                    ? 'Ez'
+                    : 'No'}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Estado, visibilidad (Barrio y Amigos), premios y sinopsis */}
         <div className="mt-4 space-y-3 text-xs">
           {editando ? (
             <>
