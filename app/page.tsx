@@ -8,8 +8,8 @@ import { activarNotificacionesPush, enviarNotificacionPush } from '@/utils/notif
 import { useIdioma } from '@/context/IdiomaContext'
 import SelectorIdioma from '@/components/SelectorIdioma'
 import IsbnScanner from '@/components/IsbnScanner'
-import ClubesTab from '@/components/ClubesTab'
-import ExplorarLocalTab from '@/components/ExplorarLocalTab'
+import RankingsTab, { SeleccionLibroRanking } from '@/components/RankingsTab'
+import ComparteTab, { SubTabComparte } from '@/components/ComparteTab'
 import PrestamosTab from '@/components/PrestamosTab'
 import LibroModal, { LibroDetalle } from '@/components/LibroModal'
 import PerfilModal from '@/components/PerfilModal'
@@ -18,7 +18,6 @@ import PortadaLibro from '@/components/PortadaLibro'
 import InstalarAppBanner from '@/components/InstalarAppBanner'
 import TourGuia from '@/components/TourGuia'
 import CompartirEstanteriaModal from '@/components/CompartirEstanteriaModal'
-import AmigosTab from '@/components/AmigosTab'
 import {
   ArrowLeftRight,
   Award,
@@ -38,12 +37,14 @@ import {
   Search,
   Send,
   Trash2,
+  Trophy,
   UserCircle2,
   Users,
   X,
   QrCode,
-  UserPlus,
 } from 'lucide-react'
+
+type TabPrincipal = 'estanteria' | 'rankings' | 'comparte' | 'prestamos'
 
 interface LibroEstanteria {
   id: string
@@ -102,22 +103,17 @@ export default function Home() {
   const esEuskera = idioma === 'eu'
   const locale = esEuskera ? 'eu-ES' : 'es-ES'
 
-  const etiquetasPantalla: Record<
-    'estanteria' | 'clubes' | 'amigos' | 'barrio' | 'prestamos',
-    string
-  > = {
-    estanteria: t.nav.estanteria,
-    clubes: t.nav.clubes,
-    amigos: t.nav.amigos,
-    barrio: t.nav.barrio,
-    prestamos: t.nav.prestamos,
-  }
-
   const [aliasUsuario, setAliasUsuario] = useState<string>('')
   const [loading, setLoading] = useState(true)
-  const [tab, setTab] = useState<'estanteria' | 'clubes' | 'amigos' | 'barrio' | 'prestamos'>(
-    'estanteria'
-  )
+  const [tab, setTab] = useState<TabPrincipal>('estanteria')
+  const [subTabComparte, setSubTabComparte] = useState<SubTabComparte>('clubes')
+
+  const etiquetasPantalla: Record<TabPrincipal, string> = {
+    estanteria: t.nav.estanteria,
+    rankings: esEuskera ? 'Rankingsak' : 'Rankings',
+    comparte: esEuskera ? 'Partekatu' : 'Comparte',
+    prestamos: t.nav.prestamos,
+  }
 
   // Estados de login/registro con correo y contraseña
   const [modoAuth, setModoAuth] = useState<'login' | 'registro'>('login')
@@ -158,11 +154,13 @@ export default function Home() {
     const codigoAmigo = params.get('amigo')?.trim().toUpperCase()
 
     if (codigoClub) {
-      setTab('clubes')
+      setTab('comparte')
+      setSubTabComparte('clubes')
       setCodigoClubPendiente(codigoClub)
       params.delete('unirse')
     } else if (codigoAmigo) {
-      setTab('amigos')
+      setTab('comparte')
+      setSubTabComparte('amigos')
       setCodigoAmigoPendiente(codigoAmigo)
       params.delete('amigo')
     }
@@ -577,6 +575,27 @@ export default function Home() {
       premios: item.libros_catalogo.premios,
     })
   }
+
+  const handleSeleccionarDesdeRanking = (seleccion: SeleccionLibroRanking) => {
+  const ejemplarDisponible =
+    seleccion.ejemplaresClub.find((e) => e.estado === 'disponible') ||
+    seleccion.ejemplaresClub[0]
+
+  setLibroSeleccionado({
+    ejemplarId: ejemplarDisponible?.id,
+    estado: ejemplarDisponible?.estado || 'disponible',
+    propietarioNombre: ejemplarDisponible?.propietario_nombre || '',
+    esPropio: false,
+    isbn: seleccion.isbn,
+    titulo: seleccion.titulo,
+    autor: seleccion.autor,
+    portada_url: seleccion.portada_url,
+    genero: seleccion.genero,
+    sinopsis: seleccion.sinopsis,
+    premios: seleccion.premios,
+    ejemplaresClub: seleccion.ejemplaresClub,
+  })
+}
 
   if (loading) {
     return (
@@ -1066,6 +1085,7 @@ export default function Home() {
 
       <main className="max-w-3xl mx-auto px-4 pt-5">
         <InstalarAppBanner />
+
         {tab === 'estanteria' && (
           <>
             <div className="flex items-center justify-between gap-2 mb-4">
@@ -1498,25 +1518,22 @@ export default function Home() {
           </>
         )}
 
-        {tab === 'clubes' && (
-          <ClubesTab
+        {tab === 'rankings' && (
+          <RankingsTab
             userId={user.id}
-            codigoInvitacionUrl={codigoClubPendiente}
-            onConsumirCodigoUrl={() => setCodigoClubPendiente(null)}
+            onSeleccionarLibro={handleSeleccionarDesdeRanking}
             onSolicitado={() => cargarDatos(user.id)}
           />
         )}
-        {tab === 'amigos' && (
-          <AmigosTab
+
+        {tab === 'comparte' && (
+          <ComparteTab
             userId={user.id}
-            codigoAmigoUrl={codigoAmigoPendiente}
-            onConsumirCodigoUrl={() => setCodigoAmigoPendiente(null)}
-            onSolicitado={() => cargarDatos(user.id)}
-          />
-        )}
-        {tab === 'barrio' && (
-          <ExplorarLocalTab
-            userId={user.id}
+            subTabInicial={subTabComparte}
+            codigoClubPendiente={codigoClubPendiente}
+            codigoAmigoPendiente={codigoAmigoPendiente}
+            onConsumirCodigoClub={() => setCodigoClubPendiente(null)}
+            onConsumirCodigoAmigo={() => setCodigoAmigoPendiente(null)}
             onAbrirPerfil={() => setShowPerfil(true)}
             onSolicitado={() => cargarDatos(user.id)}
           />
@@ -1528,52 +1545,48 @@ export default function Home() {
       </main>
 
       <nav className="fixed bottom-0 inset-x-0 bg-white border-t border-stone-200 z-20">
-        <div className="max-w-3xl mx-auto grid grid-cols-5 h-16">
+        <div className="max-w-3xl mx-auto grid grid-cols-4 h-16">
           <button
+            type="button"
             onClick={() => setTab('estanteria')}
             className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium cursor-pointer ${
               tab === 'estanteria' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
             }`}
           >
             <BookOpen className="w-5 h-5" />
-            <span>{t.nav.estanteria}</span>
-          </button>
-
-          <button
-            data-tour="tour-tab-clubes"
-            onClick={() => setTab('clubes')}
-            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium cursor-pointer ${
-              tab === 'clubes' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
-            }`}
-          >
-            <Users className="w-5 h-5" />
-            <span>{t.nav.clubes}</span>
+            <span className="truncate max-w-full px-1">{t.nav.estanteria}</span>
           </button>
 
           <button
             type="button"
-            data-tour="tour-tab-amigos"
-            onClick={() => setTab('amigos')}
-            className={`flex flex-col items-center justify-center gap-1 text-[10px] font-medium cursor-pointer ${
-              tab === 'amigos' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
-            }`}
-          >
-            <UserPlus className="w-5 h-5" />
-            <span className="truncate max-w-full px-1">{t.nav.amigos}</span>
-          </button>
-
-          <button
-            data-tour="tour-tab-barrio"
-            onClick={() => setTab('barrio')}
+            data-tour="tour-tab-rankings"
+            onClick={() => setTab('rankings')}
             className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium cursor-pointer ${
-              tab === 'barrio' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
+              tab === 'rankings' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
             }`}
           >
-            <MapPin className="w-5 h-5" />
-            <span>{t.nav.barrio}</span>
+            <Trophy className="w-5 h-5" />
+            <span className="truncate max-w-full px-1">
+              {esEuskera ? 'Rankingsak' : 'Rankings'}
+            </span>
           </button>
 
           <button
+            type="button"
+            data-tour="tour-tab-comparte"
+            onClick={() => setTab('comparte')}
+            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium cursor-pointer ${
+              tab === 'comparte' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
+            }`}
+          >
+            <Users className="w-5 h-5" />
+            <span className="truncate max-w-full px-1">
+              {esEuskera ? 'Partekatu' : 'Comparte'}
+            </span>
+          </button>
+
+          <button
+            type="button"
             data-tour="tour-tab-prestamos"
             onClick={() => setTab('prestamos')}
             className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium relative cursor-pointer ${
@@ -1588,7 +1601,7 @@ export default function Home() {
                 </span>
               )}
             </div>
-            <span>{t.nav.prestamos}</span>
+            <span className="truncate max-w-full px-1">{t.nav.prestamos}</span>
           </button>
         </div>
       </nav>
@@ -1625,21 +1638,26 @@ export default function Home() {
       />
 
       <TourGuia
-        userId={user.id}
-        abiertoManual={verGuiaManual}
-        onCerrarManual={() => setVerGuiaManual(false)}
-        onCambiarTab={(tab) => {
-          if (
-            tab === 'estanteria' ||
-            tab === 'amigos' ||
-            tab === 'clubes' ||
-            tab === 'barrio' ||
-            tab === 'prestamos'
-          ) {
-            setTab(tab)
-          }
-        }}
-      />
+  userId={user.id}
+  abiertoManual={verGuiaManual}
+  onCerrarManual={() => setVerGuiaManual(false)}
+  onCambiarTab={(tabDestino) => {
+    if (
+      tabDestino === 'estanteria' ||
+      tabDestino === 'rankings' ||
+      tabDestino === 'prestamos'
+    ) {
+      setTab(tabDestino)
+    } else if (
+      tabDestino === 'clubes' ||
+      tabDestino === 'amigos' ||
+      tabDestino === 'barrio'
+    ) {
+      setTab('comparte')
+      setSubTabComparte(tabDestino)
+    }
+  }}
+/>
 
       {showCompartirEstanteria && (
         <CompartirEstanteriaModal

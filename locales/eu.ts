@@ -28,12 +28,21 @@ export const eu: Diccionario = {
       'Zure apalategi bizia: bildu zure liburuak, mailegatu lagun edo bizilagunei eta partekatu irakurketak zure klubean.',
   },
   nav: {
-      estanteria: 'Apalategia',
-      clubes: 'Klubak',
-      barrio: 'Auzoa',
-      prestamos: 'Maileguak',
-      amigos: 'Lagunak',
-    },
+    estanteria: 'Apalategia',
+    rankings: 'Rankingsak',
+    comparte: 'Partekatu',
+    clubes: 'Klubak',
+    barrio: 'Auzoa',
+    prestamos: 'Maileguak',
+    amigos: 'Lagunak',
+  },
+  comparteTab: {
+    titulo: 'Partekatu',
+    ariaLabel: 'Partekatzeko atalak',
+    descClubes: 'Irakurketa-klub pribatuak eta taldean partekatutako apalategiak.',
+    descAmigos: 'Zure zuzeneko lagun-sarea eta haien eskuragarri dauden liburuak.',
+    descBarrio: 'Zure posta-kodearen inguruan eskuragarri dauden ale hurbilak.',
+  },
   estanteria: {
     titulo: 'Nire Apalategia',
     ejemplarSingular: 'ale',
@@ -96,11 +105,43 @@ export const eu: Diccionario = {
     Juvenil: 'Gazte literatura',
     Otros: 'Bestelakoak',
   },
-  
+  tour: {
+    saltar: 'Saltatu',
+    atras: 'Atzera',
+    siguiente: 'Hurrengoa',
+    empezar: 'Hasi',
+    pasos: {
+      estanteriaTitulo: '1. Igo zure lehen liburuak',
+      estanteriaDesc:
+        'Gehitu zure aleak ISBN bidez edo kamerarekin eta aukeratu zeintzuk mailegatu nahi dituzun.',
+      compartirEstanteriaTitulo: 'Partekatu zure apalategia',
+      compartirEstanteriaDesc:
+        'Sortu eta partekatu zure apalategiaren esteka edo QR-a liburuak erraz erakusteko.',
+      rankingsTitulo: 'Rankingsak eta nobedadeak',
+      rankingsDesc:
+        'Arakatu munduko, gaztelaniazko eta euskarazko rankingen zerrendak eta ikusi zure klubetan dauden aleak.',
+      clubesTitulo: '2. Zure Irakurketa-klubak',
+      clubesDesc:
+        'Sortu klub pribatu bat edo sartu gonbidapen-kode batekin apalategia lagunekin edo familiarekin partekatzeko.',
+      amigosTitulo: 'Lagunak eta gonbidapenak',
+      amigosDesc:
+        'Konektatu lagunekin eta erabili estekak edo gonbidapen-kodeak irakurketak batzeko.',
+      barrioTitulo: '3. Auzo-mailegua (Auzoa)',
+      barrioDesc:
+        'Arakatu zure posta-kodetik gertu eskuragarri dauden liburuak modu anonimoan mailegu bat onartu arte.',
+      prestamosTitulo: '4. Kudeatu zure maileguak',
+      prestamosDesc:
+        'Berrikusi jasotako eskaerak, eskatutako liburuak eta txata entrega eta itzulera adosteko.',
+      perfilTitulo: '5. Zure profila eta abisuak',
+      perfilDesc:
+        'Doitu zure ezizena, posta-kodea eta aktibatu jakinarazpenak liburu bat eskatzen dizutenean abisuak jasotzeko.',
+    },
+  },
   instalarBanner: {
     cerrarAriaLabel: 'Instalazio-abisua itxi',
     titulo: 'Instalatu Exlibris hasierako pantailan',
-    descripcion: 'Sartu ISBN eskanerrera eta zure maileguetara ukitu bakarrean, natiboko app bat balitz bezala.',
+    descripcion:
+      'Sartu ISBN eskanerrera eta zure maileguetara ukitu bakarrean, natiboko app bat balitz bezala.',
     instalando: 'Instalatzen...',
     instalarApp: 'Aplikazioa instalatu',
     iosPrefijo: 'Safarin: sakatu',
@@ -388,7 +429,8 @@ export const eu: Diccionario = {
     errorDevolucion: 'Errorea itzulera erregistratzean',
     pushDevueltoTitulo: 'Itzulera baieztatuta',
     pushDevueltoCuerpoPre: '"',
-    pushDevueltoCuerpoPost: '" liburuaren itzulera erregistratu da. Ez ahaztu zure balorazioa Historian uztea!',
+    pushDevueltoCuerpoPost:
+      '" liburuaren itzulera erregistratu da. Ez ahaztu zure balorazioa Historian uztea!',
     mensajeAvisoDevolucionPre: '📚 Itzuli dizut jada "',
     mensajeAvisoDevolucionPost:
       '". Ahal duzunean, sartu Maileguetan eta sakatu "Itzulita gisa markatu" ixteko.',
@@ -658,29 +700,6 @@ export const eu: Diccionario = {
     publicadoPorPrefijo: 'Argitaratzailea: ',
     publicadoPorTi: 'zu',
     masInfo: 'Informazio gehiago',
-  },
-  tour: {
-    saltar: 'Saltatu',
-    atras: 'Atzera',
-    siguiente: 'Hurrengoa',
-    empezar: 'Hasi',
-    pasos: {
-      estanteriaTitulo: 'Zure apalategia eta liburu berriak',
-      estanteriaDesc:
-        'Gehitu zure aleak ISBN bidez edo kamerarekin eta kudeatu haien erabilgarritasuna.',
-      clubesTitulo: 'Irakurketa-klubak',
-      clubesDesc:
-        'Partekatu liburuak zure klubekin eta komentatu irakurketak taldearekin.',
-      barrioTitulo: 'Auzoko mailegua',
-      barrioDesc:
-        'Ezagutu zure posta-kodetik gertu dauden aleak eta truke-puntuak.',
-      prestamosTitulo: 'Maileguak eta eskaerak',
-      prestamosDesc:
-        'Adostu entregak eta itzulketak, eta berrikusi zure eskaera aktiboak.',
-      perfilTitulo: 'Zure profila eta pribatutasuna',
-      perfilDesc:
-        'Konfiguratu zure ezizena, posta-kodea eta kontuaren aukerak.',
-    },
   },
   privacidadPage: {
     volver: 'Exlibrisera itzuli',

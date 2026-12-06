@@ -359,19 +359,18 @@ export default function ExplorarLocalTab({
     const etiquetaVecino = formatearVecino(item.municipio, item.codigo_postal)
 
     setLibroSeleccionado({
-      ejemplarId: item.id,
-      estado: item.estado,
-      propietarioId: item.propietario_id,
-      propietarioNombre: etiquetaVecino,
-      esPropio: false,
-      isbn: item.libros_catalogo.isbn,
-      titulo: item.libros_catalogo.titulo,
-      autor: item.libros_catalogo.autor,
-      portada_url: item.libros_catalogo.portada_url,
-      genero: item.libros_catalogo.genero,
-      sinopsis: item.libros_catalogo.sinopsis,
-      premios: item.libros_catalogo.premios,
-    })
+        ejemplarId: item.id,
+        estado: item.estado,
+        propietarioNombre: `${t.explorarLocalTab.vecinoPrefijo} ${item.codigo_postal}`,
+        esPropio: false,
+        isbn: item.libros_catalogo.isbn,
+        titulo: item.libros_catalogo.titulo,
+        autor: item.libros_catalogo.autor,
+        portada_url: item.libros_catalogo.portada_url,
+        genero: item.libros_catalogo.genero,
+        sinopsis: item.libros_catalogo.sinopsis,
+        premios: item.libros_catalogo.premios,
+      })
   }
 
   const librosPorTexto = useMemo(() => {

@@ -38,7 +38,8 @@ export default function TourGuia({
   pasos,
 }: TourGuiaProps) {
   const supabase = useMemo(() => createClient(), [])
-  const { t } = useIdioma()
+  const { t, idioma } = useIdioma()
+  const esEuskera = idioma === 'es' || idioma === 'eu'
 
   const pasosPorDefecto: PasoTour[] = useMemo(() => {
     const p = t.tour.pasos as Record<string, string>
@@ -55,19 +56,23 @@ export default function TourGuia({
         id: 'estanteria-compartir',
         target: 'tour-compartir-estanteria',
         tabRequerida: 'estanteria',
-        titulo: p.compartirEstanteriaTitulo || 'Comparte tu estantería',
+        titulo: p.compartirEstanteriaTitulo || (esEuskera ? 'Partekatu zure apalategia' : 'Comparte tu estantería'),
         descripcion:
           p.compartirEstanteriaDesc ||
-          'Genera y comparte el enlace o QR de tu estantería para mostrar tus libros fácilmente.',
+          (esEuskera
+            ? 'Sortu eta partekatu zure apalategiaren esteka edo QR-a liburuak erraz erakusteko.'
+            : 'Genera y comparte el enlace o QR de tu estantería para mostrar tus libros fácilmente.'),
       },
       {
-        id: 'amigos',
-        target: 'tour-tab-amigos',
-        tabRequerida: 'amigos',
-        titulo: p.amigosTitulo || 'Amigos e invitaciones',
+        id: 'rankings',
+        target: 'tour-tab-rankings',
+        tabRequerida: 'rankings',
+        titulo: p.rankingsTitulo || (esEuskera ? 'Rankingsak eta nobedadeak' : 'Rankings y novedades'),
         descripcion:
-          p.amigosDesc ||
-          'Conecta con amigos y usa enlaces o códigos de invitación para sumar lecturas y contactos.',
+          p.rankingsDesc ||
+          (esEuskera
+            ? 'Arakatu munduko, gaztelaniazko eta euskarazko rankingen zerrendak eta ikusi zure klubetan dauden aleak.'
+            : 'Explora los tops mundial, en castellano y en euskera, y comprueba si hay ejemplares en tus clubes.'),
       },
       {
         id: 'clubes',
@@ -75,6 +80,17 @@ export default function TourGuia({
         tabRequerida: 'clubes',
         titulo: p.clubesTitulo,
         descripcion: p.clubesDesc,
+      },
+      {
+        id: 'amigos',
+        target: 'tour-tab-amigos',
+        tabRequerida: 'amigos',
+        titulo: p.amigosTitulo || (esEuskera ? 'Lagunak eta gonbidapenak' : 'Amigos e invitaciones'),
+        descripcion:
+          p.amigosDesc ||
+          (esEuskera
+            ? 'Konektatu lagunekin eta erabili estekak edo gonbidapen-kodeak irakurketak batzeko.'
+            : 'Conecta con amigos y usa enlaces o códigos de invitación para sumar lecturas y contactos.'),
       },
       {
         id: 'barrio',
@@ -97,7 +113,7 @@ export default function TourGuia({
         descripcion: p.perfilDesc,
       },
     ]
-  }, [t])
+  }, [t, esEuskera])
 
   const listaPasos = pasos ?? pasosPorDefecto
 

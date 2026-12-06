@@ -24,14 +24,23 @@ export const es = {
     aceptoPre: 'Al continuar, aceptas nuestros ',
     terminosLink: 'Términos de Uso y Política de Privacidad',
     aceptoPost: '.',
-    },
+  },
   nav: {
     estanteria: 'Estantería',
+    rankings: 'Rankings',
+    comparte: 'Comparte',
     clubes: 'Clubes',
     barrio: 'Barrio',
     prestamos: 'Préstamos',
     amigos: 'Amigos',
-      },
+  },
+  comparteTab: {
+    titulo: 'Comparte',
+    ariaLabel: 'Secciones de compartir',
+    descClubes: 'Grupos privados de lectura y estanterías compartidas en club.',
+    descAmigos: 'Tu red directa de amistades y los libros disponibles en sus estanterías.',
+    descBarrio: 'Ejemplares cercanos disponibles por proximidad en tu zona.',
+  },
   estanteria: {
     titulo: 'Mi Estantería',
     ejemplarSingular: 'ejemplar',
@@ -103,9 +112,18 @@ export const es = {
       estanteriaTitulo: '1. Sube tus primeros libros',
       estanteriaDesc:
         'Escanea el código de barras (ISBN) para añadir tus libros físicos a tu estantería y elegir cuáles quieres prestar.',
+      compartirEstanteriaTitulo: 'Comparte tu estantería',
+      compartirEstanteriaDesc:
+        'Genera y comparte el enlace o QR de tu estantería para mostrar tus libros fácilmente.',
+      rankingsTitulo: 'Rankings y novedades',
+      rankingsDesc:
+        'Explora los tops mundial, en castellano y en euskera, y comprueba si hay ejemplares en tus clubes.',
       clubesTitulo: '2. Tus Clubes de lectura',
       clubesDesc:
         'Crea un club privado o únete con un código de invitación para compartir estantería con amigos o familia.',
+      amigosTitulo: 'Amigos e invitaciones',
+      amigosDesc:
+        'Conecta con amigos y usa enlaces o códigos de invitación para sumar lecturas y contactos.',
       barrioTitulo: '3. Préstamo vecinal (Barrio)',
       barrioDesc:
         'Explora libros disponibles cerca de tu código postal de forma anónima hasta que aceptéis un préstamo.',
@@ -678,7 +696,6 @@ export const es = {
     publicadoPorTi: 'ti',
     masInfo: 'Más info',
   },
-
   privacidadPage: {
     volver: 'Volver a Exlibris',
     titulo: 'Términos de Uso y Política de Privacidad',
@@ -686,7 +703,8 @@ export const es = {
       'Última actualización: noviembre de 2026 · Adaptado al RGPD (UE) 2016/679 y LOPDGDD',
     bloque1Titulo: '1. Términos y Condiciones de Uso',
     s11Titulo: '1.1. Objeto y naturaleza del servicio',
-    s11P1Pre: ' es una plataforma digital que facilita la catalogación de bibliotecas personales y el préstamo gratuito de libros físicos entre miembros de clubes privados de lectura o entre vecinos de un mismo código postal. Exlibris actúa únicamente como herramienta tecnológica de contacto y gestión; los acuerdos de entrega, plazo de lectura y devolución se establecen directamente entre el propietario del ejemplar y el lector solicitante.',
+    s11P1Pre:
+      ' es una plataforma digital que facilita la catalogación de bibliotecas personales y el préstamo gratuito de libros físicos entre miembros de clubes privados de lectura o entre vecinos de un mismo código postal. Exlibris actúa únicamente como herramienta tecnológica de contacto y gestión; los acuerdos de entrega, plazo de lectura y devolución se establecen directamente entre el propietario del ejemplar y el lector solicitante.',
     s12Titulo: '1.2. Registro y cuenta de usuario',
     s12P1:
       'El acceso se realiza mediante autenticación con cuenta de Google. El usuario se compromete a hacer un uso personal y lícito de su cuenta, pudiendo configurar un alias público y, de forma opcional, un código postal para participar en el intercambio vecinal.',
@@ -738,8 +756,7 @@ export const es = {
     s24P1Pre:
       'Los datos se conservan mientras mantengas activa tu cuenta. Puedes eliminar tu cuenta y todos tus datos asociados (perfil, ejemplares registrados, listas, membresías e historial) de forma inmediata y automática desde el apartado ',
     s24PerfilBold: '«Mi Perfil y Barrio»',
-    s24P1Mid:
-      ' dentro de la aplicación. Asimismo, puedes ejercer tus derechos de ',
+    s24P1Mid: ' dentro de la aplicación. Asimismo, puedes ejercer tus derechos de ',
     s24DerechosBold:
       'acceso, rectificación, supresión, oposición, limitación y portabilidad',
     s24P1Mid2: ' escribiendo a ',
@@ -771,10 +788,6 @@ export const es = {
     s5Link: 'Política de Privacidad',
     s5Post: '.',
   },
-  
- 
-
-  
 }
 
 export type Diccionario = typeof es
