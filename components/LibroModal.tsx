@@ -43,15 +43,12 @@ export interface LibroDetalle {
   genero?: string | null
   sinopsis?: string | null
   premios?: string | null
-  ejemplaresClub?: Array<{
-    id: string
-    isbn: string
-    estado: string
-    propietario_id: string
-    propietario_nombre: string
-    club_id: string | null
-    club_nombre: string | null
-  }>
+  ejemplaresClub?: EjemplarClubModal[]
+}
+
+interface ClubCompartible {
+  id: string
+  nombre: string
 }
 
 interface LibroModalProps {
@@ -78,6 +75,11 @@ export default function LibroModal({
   const [estado, setEstado] = useState('disponible')
   const [visibleLocal, setVisibleLocal] = useState(false)
 
+  const [clubesUsuario, setClubesUsuario] = useState<ClubCompartible[]>([])
+  const [clubesCompartidosIds, setClubesCompartidosIds] = useState<Set<string>>(new Set())
+  const [clubesOriginalesIds, setClubesOriginalesIds] = useState<Set<string>>(new Set())
+  const [cargandoClubes, setCargandoClubes] = useState(false)
+
   const [ejemplarSeleccionadoId, setEjemplarSeleccionadoId] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
   const [solicitando, setSolicitando] = useState(false)
@@ -89,7 +91,12 @@ export default function LibroModal({
   } | null>(null)
 
   useEffect(() => {
-    if (!libro) return
+    if (!libro) {
+      setClubesUsuario([])
+      setClubesCompartidosIds(new Set())
+      setClubesOriginalesIds(new Set())
+      return
+    }
 
     setEditando(false)
     setMensajeFeedback(null)
@@ -106,30 +113,87 @@ export default function LibroModal({
     setEjemplarSeleccionadoId(libre?.id || libro.ejemplarId || null)
 
     let activo = true
-    const comprobarDeseo = async () => {
-      if (!libro.isbn) return
+    const cargarEstadoInicial = async () => {
       const {
         data: { user },
       } = await supabase.auth.getUser()
       if (!user || !activo) return
 
-      const { data } = await supabase
-        .from('lista_deseos')
-        .select('id')
-        .eq('usuario_id', user.id)
-        .eq('isbn', libro.isbn)
-        .maybeSingle()
+      const promesas: Promise<void>[] = []
 
-      if (activo) {
-        setEnDeseos(Boolean(data))
+      if (libro.isbn) {
+        promesas.push(
+          (async () => {
+            const { data } = await supabase
+              .from('lista_deseos')
+              .select('id')
+              .eq('usuario_id', user.id)
+              .eq('isbn', libro.isbn)
+              .maybeSingle()
+            if (activo) setEnDeseos(Boolean(data))
+          })()
+        )
       }
+
+      if (libro.esPropio && libro.ejemplarId) {
+        setCargandoClubes(true)
+        promesas.push(
+          (async () => {
+            try {
+              const [{ data: membresias }, { data: vinculos }] = await Promise.all([
+                supabase
+                  .from('miembros_club')
+                  .select('club_id, clubes(id, nombre)')
+                  .eq('usuario_id', user.id),
+                supabase
+                  .from('ejemplares_club')
+                  .select('club_id')
+                  .eq('ejemplar_id', libro.ejemplarId!),
+              ])
+
+              if (!activo) return
+
+              const lista: ClubCompartible[] = []
+              const vistos = new Set<string>()
+              ;(membresias || []).forEach((m) => {
+                const clubObj = Array.isArray(m.clubes) ? m.clubes[0] : m.clubes
+                const cid = clubObj?.id || m.club_id
+                if (!cid || vistos.has(cid)) return
+                vistos.add(cid)
+                lista.push({
+                  id: cid,
+                  nombre: clubObj?.nombre || (esEuskera ? 'Kluba' : 'Club'),
+                })
+              })
+
+              const compartidosSet = new Set(
+                (vinculos || [])
+                  .map((v) => v.club_id)
+                  .filter((id): id is string => Boolean(id))
+              )
+
+              setClubesUsuario(lista)
+              setClubesCompartidosIds(new Set(compartidosSet))
+              setClubesOriginalesIds(new Set(compartidosSet))
+            } finally {
+              if (activo) setCargandoClubes(false)
+            }
+          })()
+        )
+      } else {
+        setClubesUsuario([])
+        setClubesCompartidosIds(new Set())
+        setClubesOriginalesIds(new Set())
+      }
+
+      await Promise.all(promesas)
     }
 
-    comprobarDeseo()
+    cargarEstadoInicial()
     return () => {
       activo = false
     }
-  }, [libro, supabase])
+  }, [libro, supabase, esEuskera])
 
   useEffect(() => {
     if (!libro) return
@@ -153,12 +217,55 @@ export default function LibroModal({
       ? ejemplarActivoClub.estado === 'disponible'
       : Boolean(libro.ejemplarId) && (libro.estado || 'disponible') === 'disponible')
 
+  const toggleClubCompartido = (clubId: string) => {
+    setClubesCompartidosIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(clubId)) next.delete(clubId)
+      else next.add(clubId)
+      return next
+    })
+  }
+
+  const sincronizarClubesEjemplar = async (ejemplarId: string, userId: string) => {
+    const paraAnadir = Array.from(clubesCompartidosIds).filter(
+      (cid) => !clubesOriginalesIds.has(cid)
+    )
+    const paraQuitar = Array.from(clubesOriginalesIds).filter(
+      (cid) => !clubesCompartidosIds.has(cid)
+    )
+
+    if (paraAnadir.length > 0) {
+      const filas = paraAnadir.map((clubId) => ({
+        ejemplar_id: ejemplarId,
+        club_id: clubId,
+        compartido_por: userId,
+      }))
+      const { error } = await supabase.from('ejemplares_club').insert(filas)
+      if (error) throw error
+    }
+
+    if (paraQuitar.length > 0) {
+      const { error } = await supabase
+        .from('ejemplares_club')
+        .delete()
+        .eq('ejemplar_id', ejemplarId)
+        .in('club_id', paraQuitar)
+      if (error) throw error
+    }
+
+    setClubesOriginalesIds(new Set(clubesCompartidosIds))
+  }
+
   const handleGuardarCambios = async () => {
     if (!libro.ejemplarId || guardando) return
     setGuardando(true)
     setMensajeFeedback(null)
 
     try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser()
+
       const [{ error: catError }, { error: ejError }] = await Promise.all([
         supabase
           .from('libros_catalogo')
@@ -181,6 +288,10 @@ export default function LibroModal({
 
       if (catError || ejError) {
         throw catError || ejError
+      }
+
+      if (user) {
+        await sincronizarClubesEjemplar(libro.ejemplarId, user.id)
       }
 
       setEditando(false)
@@ -316,7 +427,8 @@ export default function LibroModal({
         titulo: titulo || libro.titulo,
         autor: autor || libro.autor,
         portada_url: libro.portada_url || '',
-        propietario_nombre: ejemplarActivoClub?.propietario_nombre || libro.propietarioNombre || null,
+        propietario_nombre:
+          ejemplarActivoClub?.propietario_nombre || libro.propietarioNombre || null,
       })
 
       if (error) throw error
@@ -446,15 +558,13 @@ export default function LibroModal({
           </div>
         </div>
 
-        {/* Ejemplares disponibles o presentes en tus clubes */}
+        {/* Ejemplares disponibles o presentes en tus clubes (vista de lector) */}
         {!esPropio && ejemplaresClub.length > 0 && (
           <div className="mt-4 bg-emerald-50/70 border border-emerald-200/80 rounded-2xl p-3.5 space-y-2">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-900">
               <Users className="w-3.5 h-3.5 text-emerald-700" />
               <span>
-                {esEuskera
-                  ? 'Zure klubetako aleak'
-                  : 'Ejemplares en tus clubes'}
+                {esEuskera ? 'Zure klubetako aleak' : 'Ejemplares en tus clubes'}
               </span>
             </div>
 
@@ -475,7 +585,8 @@ export default function LibroModal({
                   >
                     <div className="min-w-0">
                       <p className="font-semibold text-stone-900 truncate">
-                        {ej.propietario_nombre || (esEuskera ? 'Kidea' : 'Compañero/a')}
+                        {ej.propietario_nombre ||
+                          (esEuskera ? 'Kidea' : 'Compañero/a')}
                         {ej.club_nombre ? ` · ${ej.club_nombre}` : ''}
                       </p>
                     </div>
@@ -494,6 +605,77 @@ export default function LibroModal({
                 )
               })}
             </div>
+          </div>
+        )}
+
+        {/* Compartir ejemplar propio en clubes (vista de propietario) */}
+        {esPropio && (
+          <div className="mt-4 bg-stone-50 border border-stone-200/80 rounded-2xl p-3.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-800">
+                <Users className="w-3.5 h-3.5 text-emerald-700" />
+                <span>
+                  {esEuskera ? 'Partekatu nire klubetan' : 'Compartir en mis clubes'}
+                </span>
+              </div>
+              {!editando && clubesUsuario.length > 0 && (
+                <span className="text-[10px] text-stone-500">
+                  {esEuskera
+                    ? 'Sakatu "Editatu" aldatzeko'
+                    : 'Pulsa "Editar" para cambiar'}
+                </span>
+              )}
+            </div>
+
+            {cargandoClubes ? (
+              <p className="text-[11px] text-stone-400">
+                {esEuskera ? 'Klubak kargatzen...' : 'Cargando clubes...'}
+              </p>
+            ) : clubesUsuario.length === 0 ? (
+              <p className="text-[11px] text-stone-500">
+                {esEuskera
+                  ? 'Oraindik ez zara inongo klubeko kide.'
+                  : 'Todavía no perteneces a ningún club.'}
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                {clubesUsuario.map((club) => {
+                  const activo = clubesCompartidosIds.has(club.id)
+                  return (
+                    <button
+                      key={club.id}
+                      type="button"
+                      disabled={!editando || guardando}
+                      onClick={() => toggleClubCompartido(club.id)}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl border text-xs transition ${
+                        editando ? 'cursor-pointer' : 'cursor-default opacity-90'
+                      } ${
+                        activo
+                          ? 'bg-emerald-50/90 border-emerald-300 text-stone-900 font-medium'
+                          : 'bg-white border-stone-200 text-stone-600'
+                      }`}
+                    >
+                      <span className="truncate">{club.nombre}</span>
+                      <span
+                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
+                          activo
+                            ? 'bg-emerald-700 text-white'
+                            : 'bg-stone-100 text-stone-500'
+                        }`}
+                      >
+                        {activo
+                          ? esEuskera
+                            ? 'Partekatuta'
+                            : 'Compartido'
+                          : esEuskera
+                          ? 'Ez'
+                          : 'No'}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
           </div>
         )}
 
@@ -537,7 +719,9 @@ export default function LibroModal({
                   >
                     <option value="disponible">{t.estanteria.estadoDisponible}</option>
                     <option value="prestado">{t.estanteria.estadoPrestado}</option>
-                    <option value="no_disponible">{t.estanteria.estadoNoDisponible}</option>
+                    <option value="no_disponible">
+                      {t.estanteria.estadoNoDisponible}
+                    </option>
                   </select>
                 </div>
 
@@ -657,9 +841,7 @@ export default function LibroModal({
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>
-                    {solicitando
-                      ? t.estanteria.pidiendo
-                      : t.estanteria.pedir}
+                    {solicitando ? t.estanteria.pidiendo : t.estanteria.pedir}
                   </span>
                 </button>
               )}
