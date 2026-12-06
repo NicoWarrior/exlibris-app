@@ -33,6 +33,7 @@ export interface LibroDetalle {
   clubId?: string | null
   clubNombre?: string | null
   visible_local?: boolean
+  visible_amigos?: boolean
   estado?: string
   propietarioNombre?: string
   esPropio?: boolean
@@ -74,6 +75,7 @@ export default function LibroModal({
   const [premios, setPremios] = useState('')
   const [estado, setEstado] = useState('disponible')
   const [visibleLocal, setVisibleLocal] = useState(false)
+  const [visibleAmigos, setVisibleAmigos] = useState(false)
 
   const [clubesUsuario, setClubesUsuario] = useState<ClubCompartible[]>([])
   const [clubesCompartidosIds, setClubesCompartidosIds] = useState<Set<string>>(new Set())
@@ -107,6 +109,7 @@ export default function LibroModal({
     setPremios(libro.premios || '')
     setEstado(libro.estado || 'disponible')
     setVisibleLocal(Boolean(libro.visible_local))
+    setVisibleAmigos(Boolean(libro.visible_amigos))
 
     const candidatos = libro.ejemplaresClub || []
     const libre = candidatos.find((e) => e.estado === 'disponible') || candidatos[0]
@@ -226,7 +229,7 @@ export default function LibroModal({
     })
   }
 
-  const sincronizarClubesEjemplar = async (ejemplarId: string, userId: string) => {
+  const sincronizarClubesEjemplar = async (ejemplarId: string) => {
     const paraAnadir = Array.from(clubesCompartidosIds).filter(
       (cid) => !clubesOriginalesIds.has(cid)
     )
@@ -238,7 +241,6 @@ export default function LibroModal({
       const filas = paraAnadir.map((clubId) => ({
         ejemplar_id: ejemplarId,
         club_id: clubId,
-        compartido_por: userId,
       }))
       const { error } = await supabase.from('ejemplares_club').insert(filas)
       if (error) throw error
@@ -262,10 +264,6 @@ export default function LibroModal({
     setMensajeFeedback(null)
 
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser()
-
       const [{ error: catError }, { error: ejError }] = await Promise.all([
         supabase
           .from('libros_catalogo')
@@ -282,6 +280,7 @@ export default function LibroModal({
           .update({
             estado,
             visible_local: visibleLocal,
+            visible_amigos: visibleAmigos,
           })
           .eq('id', libro.ejemplarId),
       ])
@@ -290,9 +289,7 @@ export default function LibroModal({
         throw catError || ejError
       }
 
-      if (user) {
-        await sincronizarClubesEjemplar(libro.ejemplarId, user.id)
-      }
+      await sincronizarClubesEjemplar(libro.ejemplarId)
 
       setEditando(false)
       setMensajeFeedback({
@@ -489,6 +486,7 @@ export default function LibroModal({
           </div>
         </div>
 
+        {/* Cabecera: portada + título / autor / género */}
         <div className="flex gap-4 mt-4">
           <div className="w-24 h-36 rounded-xl overflow-hidden bg-stone-100 border border-stone-200 shrink-0">
             <PortadaLibro
@@ -608,7 +606,7 @@ export default function LibroModal({
           </div>
         )}
 
-        {/* Compartir ejemplar propio en clubes (vista de propietario) */}
+        {/* 1. Compartir ejemplar propio en clubes (vista de propietario) */}
         {esPropio && (
           <div className="mt-4 bg-stone-50 border border-stone-200/80 rounded-2xl p-3.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
@@ -679,10 +677,55 @@ export default function LibroModal({
           </div>
         )}
 
-        {/* Premios y sinopsis */}
+        {/* 2. Estado, visibilidad (Barrio y Amigos), premios y sinopsis */}
         <div className="mt-4 space-y-3 text-xs">
           {editando ? (
             <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div>
+                  <label className="block font-medium text-stone-700 mb-1">
+                    {esEuskera ? 'Egoera' : 'Estado'}
+                  </label>
+                  <select
+                    value={estado}
+                    onChange={(e) => setEstado(e.target.value)}
+                    className="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs bg-white"
+                  >
+                    <option value="disponible">{t.estanteria.estadoDisponible}</option>
+                    <option value="prestado">{t.estanteria.estadoPrestado}</option>
+                    <option value="no_disponible">
+                      {t.estanteria.estadoNoDisponible}
+                    </option>
+                  </select>
+                </div>
+
+                <div className="bg-stone-50 border border-stone-200/80 rounded-xl p-2.5 space-y-2">
+                  <span className="block text-[11px] font-semibold text-stone-700">
+                    {esEuskera ? 'Ikusgarritasuna' : 'Visibilidad'}
+                  </span>
+
+                  <label className="flex items-center gap-2 text-xs font-medium text-stone-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={visibleLocal}
+                      onChange={(e) => setVisibleLocal(e.target.checked)}
+                      className="rounded border-stone-300 text-emerald-700 focus:ring-emerald-600"
+                    />
+                    <span>{t.estanteria.badgeBarrio}</span>
+                  </label>
+
+                  <label className="flex items-center gap-2 text-xs font-medium text-stone-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={visibleAmigos}
+                      onChange={(e) => setVisibleAmigos(e.target.checked)}
+                      className="rounded border-stone-300 text-emerald-700 focus:ring-emerald-600"
+                    />
+                    <span>{esEuskera ? 'Lagunak' : 'Amigos'}</span>
+                  </label>
+                </div>
+              </div>
+
               <div>
                 <label className="block font-medium text-stone-700 mb-1">
                   {esEuskera ? 'Sariak' : 'Premios'}
@@ -705,35 +748,6 @@ export default function LibroModal({
                   onChange={(e) => setSinopsis(e.target.value)}
                   className="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs"
                 />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <div>
-                  <label className="block font-medium text-stone-700 mb-1">
-                    {esEuskera ? 'Egoera' : 'Estado'}
-                  </label>
-                  <select
-                    value={estado}
-                    onChange={(e) => setEstado(e.target.value)}
-                    className="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs bg-white"
-                  >
-                    <option value="disponible">{t.estanteria.estadoDisponible}</option>
-                    <option value="prestado">{t.estanteria.estadoPrestado}</option>
-                    <option value="no_disponible">
-                      {t.estanteria.estadoNoDisponible}
-                    </option>
-                  </select>
-                </div>
-
-                <label className="flex items-center gap-2 pt-6 text-xs font-medium text-stone-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={visibleLocal}
-                    onChange={(e) => setVisibleLocal(e.target.checked)}
-                    className="rounded border-stone-300 text-emerald-700 focus:ring-emerald-600"
-                  />
-                  <span>{t.estanteria.badgeBarrio}</span>
-                </label>
               </div>
             </>
           ) : (

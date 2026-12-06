@@ -50,6 +50,7 @@ interface LibroEstanteria {
   id: string
   estado: string
   visible_local?: boolean
+  visible_amigos?: boolean
   libros_catalogo: {
     isbn: string
     titulo: string
@@ -212,7 +213,7 @@ export default function Home() {
     async (uid: string) => {
       const { data: ejemplaresData, error: ejError } = await supabase
         .from('ejemplares')
-        .select('id, isbn, estado, visible_local')
+        .select('id, isbn, estado, visible_local, visible_amigos')
         .eq('propietario_id', uid)
 
       if (!ejError && ejemplaresData) {
@@ -230,6 +231,7 @@ export default function Home() {
               id: ej.id,
               estado: ej.estado,
               visible_local: Boolean(ej.visible_local),
+              visible_amigos: Boolean(ej.visible_amigos),
               libros_catalogo: catalogoData?.find((c) => c.isbn === ej.isbn) || {
                 isbn: ej.isbn,
                 titulo: `ISBN: ${ej.isbn}`,
@@ -564,6 +566,8 @@ export default function Home() {
     setLibroSeleccionado({
       ejemplarId: item.id,
       estado: item.estado,
+      visible_local: Boolean(item.visible_local),
+      visible_amigos: Boolean(item.visible_amigos),
       propietarioNombre: aliasUsuario || t.libroModal.tuNombre,
       esPropio: true,
       isbn: item.libros_catalogo.isbn,
