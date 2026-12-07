@@ -1,12 +1,13 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Award,
   Bookmark,
   Check,
   Edit3,
   Eye,
+  ImagePlus,
   Save,
   Send,
   Trash2,
@@ -60,6 +61,8 @@ interface LibroModalProps {
 }
 
 const ESTADOS_EJEMPLAR = ['disponible', 'prestado', 'no_disponible'] as const
+const BUCKET_PORTADAS = 'portadas'
+const MAX_BYTES_PORTADA = 5 * 1024 * 1024
 
 export default function LibroModal({
   libro,
@@ -76,6 +79,9 @@ export default function LibroModal({
   const [genero, setGenero] = useState('')
   const [sinopsis, setSinopsis] = useState('')
   const [premios, setPremios] = useState('')
+  const [portadaUrlActual, setPortadaUrlActual] = useState('')
+  const [archivoPortada, setArchivoPortada] = useState<File | null>(null)
+  const [previewPortadaLocal, setPreviewPortadaLocal] = useState<string | null>(null)
   const [estado, setEstado] = useState('disponible')
   const [visibleLocal, setVisibleLocal] = useState(false)
   const [visibleAmigos, setVisibleAmigos] = useState(false)
@@ -96,7 +102,30 @@ export default function LibroModal({
     texto: string
   } | null>(null)
 
+  const inputPortadaRef = useRef<HTMLInputElement | null>(null)
+
   useEffect(() => {
+    return () => {
+      if (previewPortadaLocal) {
+        URL.revokeObjectURL(previewPortadaLocal)
+      }
+    }
+  }, [previewPortadaLocal])
+
+  const limpiarSeleccionPortada = useCallback(() => {
+    setArchivoPortada(null)
+    setPreviewPortadaLocal((prev) => {
+      if (prev) URL.revokeObjectURL(prev)
+      return null
+    })
+    if (inputPortadaRef.current) {
+      inputPortadaRef.current.value = ''
+    }
+  }, [])
+
+  useEffect(() => {
+    limpiarSeleccionPortada()
+
     if (!libro) {
       setClubesUsuario([])
       setClubesCompartidosIds(new Set())
@@ -111,6 +140,7 @@ export default function LibroModal({
     setGenero(libro.genero || '')
     setSinopsis(libro.sinopsis || '')
     setPremios(libro.premios || '')
+    setPortadaUrlActual(libro.portada_url || '')
     setEstado(libro.estado || 'disponible')
     setVisibleLocal(Boolean(libro.visible_local))
     setVisibleAmigos(Boolean(libro.visible_amigos))
@@ -200,7 +230,7 @@ export default function LibroModal({
     return () => {
       activo = false
     }
-  }, [libro, supabase, esEuskera])
+  }, [libro, supabase, esEuskera, limpiarSeleccionPortada])
 
   useEffect(() => {
     if (!libro) return
@@ -230,6 +260,64 @@ export default function LibroModal({
       : val === 'prestado'
       ? t.estanteria.estadoPrestado
       : t.estanteria.estadoNoDisponible
+
+  const handleSeleccionarFotoPortada = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    if (!file.type.startsWith('image/')) {
+      setMensajeFeedback({
+        tipo: 'error',
+        texto: esEuskera
+          ? 'Hautatu irudi-fitxategi bat (JPG, PNG, WebP...).'
+          : 'Selecciona un archivo de imagen válido (JPG, PNG, WebP...).',
+      })
+      e.target.value = ''
+      return
+    }
+
+    if (file.size > MAX_BYTES_PORTADA) {
+      setMensajeFeedback({
+        tipo: 'error',
+        texto: esEuskera
+          ? 'Irudiak 5 MB baino gutxiago izan behar ditu.'
+          : 'La imagen debe pesar menos de 5 MB.',
+      })
+      e.target.value = ''
+      return
+    }
+
+    setMensajeFeedback(null)
+    setPreviewPortadaLocal((prev) => {
+      if (prev) URL.revokeObjectURL(prev)
+      return URL.createObjectURL(file)
+    })
+    setArchivoPortada(file)
+  }
+
+  const subirPortadaStorage = async (isbn: string, userId: string, file: File) => {
+    const extRaw = file.name.split('.').pop()?.toLowerCase() || ''
+    const ext = ['jpg', 'jpeg', 'png', 'webp'].includes(extRaw)
+      ? extRaw
+      : file.type.split('/')[1]?.replace('jpeg', 'jpg') || 'jpg'
+    const ruta = `${userId}/${isbn}-${Date.now()}.${ext}`
+
+    const { error: uploadError } = await supabase.storage
+      .from(BUCKET_PORTADAS)
+      .upload(ruta, file, {
+        cacheControl: '3600',
+        upsert: true,
+        contentType: file.type || `image/${ext}`,
+      })
+
+    if (uploadError) throw uploadError
+
+    const {
+      data: { publicUrl },
+    } = supabase.storage.from(BUCKET_PORTADAS).getPublicUrl(ruta)
+
+    return publicUrl
+  }
 
   const handleCambioEstadoRapido = async (nuevoEstado: string) => {
     if (!libro.ejemplarId || nuevoEstado === estado || cambiandoEstadoRapido || guardando) {
@@ -306,12 +394,37 @@ export default function LibroModal({
     setClubesOriginalesIds(new Set(clubesCompartidosIds))
   }
 
+  const handleCancelarEdicion = () => {
+    limpiarSeleccionPortada()
+    setTitulo(libro.titulo || '')
+    setAutor(libro.autor || '')
+    setGenero(libro.genero || '')
+    setSinopsis(libro.sinopsis || '')
+    setPremios(libro.premios || '')
+    setPortadaUrlActual(libro.portada_url || '')
+    setEstado(libro.estado || 'disponible')
+    setVisibleLocal(Boolean(libro.visible_local))
+    setVisibleAmigos(Boolean(libro.visible_amigos))
+    setClubesCompartidosIds(new Set(clubesOriginalesIds))
+    setMensajeFeedback(null)
+    setEditando(false)
+  }
+
   const handleGuardarCambios = async () => {
     if (!libro.ejemplarId || guardando) return
     setGuardando(true)
     setMensajeFeedback(null)
 
     try {
+      let nuevaPortadaUrl = portadaUrlActual
+      if (archivoPortada) {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser()
+        if (!user) throw new Error('Sin sesión activa')
+        nuevaPortadaUrl = await subirPortadaStorage(libro.isbn, user.id, archivoPortada)
+      }
+
       const [{ error: catError }, { error: ejError }] = await Promise.all([
         supabase
           .from('libros_catalogo')
@@ -321,6 +434,7 @@ export default function LibroModal({
             genero: genero.trim() || null,
             sinopsis: sinopsis.trim() || null,
             premios: premios.trim() || null,
+            portada_url: nuevaPortadaUrl,
           })
           .eq('isbn', libro.isbn),
         supabase
@@ -339,6 +453,8 @@ export default function LibroModal({
 
       await sincronizarClubesEjemplar(libro.ejemplarId)
 
+      setPortadaUrlActual(nuevaPortadaUrl)
+      limpiarSeleccionPortada()
       setEditando(false)
       setMensajeFeedback({
         tipo: 'ok',
@@ -471,7 +587,7 @@ export default function LibroModal({
         isbn: libro.isbn,
         titulo: titulo || libro.titulo,
         autor: autor || libro.autor,
-        portada_url: libro.portada_url || '',
+        portada_url: portadaUrlActual || '',
         propietario_nombre:
           ejemplarActivoClub?.propietario_nombre || libro.propietarioNombre || null,
       })
@@ -495,6 +611,8 @@ export default function LibroModal({
       setGuardandoDeseo(false)
     }
   }
+
+  const portadaMostrada = previewPortadaLocal || portadaUrlActual
 
   return (
     <div
@@ -538,7 +656,7 @@ export default function LibroModal({
         <div className="flex gap-4 mt-4">
           <div className="w-24 h-36 rounded-xl overflow-hidden bg-stone-100 border border-stone-200 shrink-0">
             <PortadaLibro
-              src={libro.portada_url}
+              src={portadaMostrada}
               alt={titulo || libro.titulo}
               isbn={libro.isbn}
             />
@@ -599,6 +717,53 @@ export default function LibroModal({
             )}
           </div>
         </div>
+
+        {/* Subir / cambiar foto de portada al editar */}
+        {esPropio && editando && (
+          <div className="mt-3 bg-stone-50 border border-stone-200/90 rounded-2xl p-3 flex items-center justify-between gap-2 flex-wrap">
+            <input
+              ref={inputPortadaRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={handleSeleccionarFotoPortada}
+              className="hidden"
+            />
+
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-stone-800">
+                {esEuskera ? 'Azalaren argazkia' : 'Foto de portada'}
+              </p>
+              <p className="text-[11px] text-stone-500 truncate">
+                {archivoPortada
+                  ? archivoPortada.name
+                  : esEuskera
+                  ? 'Atera argazkia edo hautatu irudia'
+                  : 'Haz foto o elige imagen'}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {archivoPortada && (
+                <button
+                  type="button"
+                  onClick={limpiarSeleccionPortada}
+                  className="px-2.5 py-1.5 rounded-xl text-[11px] font-medium text-stone-600 hover:bg-stone-200/70 cursor-pointer"
+                >
+                  {esEuskera ? 'Desegin' : 'Deshacer'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => inputPortadaRef.current?.click()}
+                className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <ImagePlus className="w-3.5 h-3.5 text-emerald-700" />
+                <span>{esEuskera ? 'Argazkia' : 'Subir foto'}</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Selector rápido de estado del ejemplar propio (fuera del modo edición) */}
         {esPropio && !editando && (
@@ -961,23 +1126,33 @@ export default function LibroModal({
               </button>
 
               {editando && (
-                <button
-                  type="button"
-                  onClick={handleGuardarCambios}
-                  disabled={guardando}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  <span>
-                    {guardando
-                      ? esEuskera
-                        ? 'Gordetzen...'
-                        : 'Guardando...'
-                      : esEuskera
-                      ? 'Gorde'
-                      : 'Guardar'}
-                  </span>
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCancelarEdicion}
+                    disabled={guardando}
+                    className="px-3 py-2 rounded-xl text-xs font-medium text-stone-600 hover:bg-stone-100 cursor-pointer disabled:opacity-50"
+                  >
+                    {esEuskera ? 'Utzi' : 'Cancelar'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleGuardarCambios}
+                    disabled={guardando}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>
+                      {guardando
+                        ? esEuskera
+                          ? 'Gordetzen...'
+                          : 'Guardando...'
+                        : esEuskera
+                        ? 'Gorde'
+                        : 'Guardar'}
+                    </span>
+                  </button>
+                </div>
               )}
             </>
           ) : (

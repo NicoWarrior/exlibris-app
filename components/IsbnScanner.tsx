@@ -11,11 +11,13 @@ import {
   Check,
   Crosshair,
   Flashlight,
+  ImagePlus,
   Keyboard,
   Loader2,
   PlusCircle,
   RefreshCw,
   ScanBarcode,
+  Trash2,
   ZoomIn,
   X,
 } from 'lucide-react'
@@ -36,6 +38,9 @@ interface FichaLibroPrevia {
   encontradoEnCatalogo: boolean
 }
 
+const BUCKET_PORTADAS = 'portadas'
+const MAX_BYTES_PORTADA = 5 * 1024 * 1024
+
 function limpiarHtml(texto?: string | null): string | null {
   if (!texto) return null
   const limpio = texto.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
@@ -43,7 +48,8 @@ function limpiarHtml(texto?: string | null): string | null {
 }
 
 export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScannerProps) {
-  const { t } = useIdioma()
+  const { t, idioma } = useIdioma()
+  const esEuskera = idioma === 'eu'
   const s = t.isbnScanner
   const supabase = createClient()
 
@@ -60,9 +66,87 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
   const [mensajeCamara, setMensajeCamara] = useState<string | null>(null)
   const [fichaPrevia, setFichaPrevia] = useState<FichaLibroPrevia | null>(null)
 
+  const [archivoPortada, setArchivoPortada] = useState<File | null>(null)
+  const [previewPortadaLocal, setPreviewPortadaLocal] = useState<string | null>(null)
+
   const scannerRef = useRef<Html5Qrcode | null>(null)
   const videoTrackRef = useRef<MediaStreamTrack | null>(null)
   const escaneadoRef = useRef(false)
+  const inputPortadaRef = useRef<HTMLInputElement | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (previewPortadaLocal) {
+        URL.revokeObjectURL(previewPortadaLocal)
+      }
+    }
+  }, [previewPortadaLocal])
+
+  const limpiarSeleccionPortada = useCallback(() => {
+    setArchivoPortada(null)
+    setPreviewPortadaLocal((prev) => {
+      if (prev) URL.revokeObjectURL(prev)
+      return null
+    })
+    if (inputPortadaRef.current) {
+      inputPortadaRef.current.value = ''
+    }
+  }, [])
+
+  const handleSeleccionarFotoPortada = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    if (!file.type.startsWith('image/')) {
+      alert(
+        esEuskera
+          ? 'Hautatu irudi-fitxategi bat (JPG, PNG, WebP...).'
+          : 'Selecciona un archivo de imagen válido (JPG, PNG, WebP...).'
+      )
+      e.target.value = ''
+      return
+    }
+
+    if (file.size > MAX_BYTES_PORTADA) {
+      alert(
+        esEuskera
+          ? 'Irudiak 5 MB baino gutxiago izan behar ditu.'
+          : 'La imagen debe pesar menos de 5 MB.'
+      )
+      e.target.value = ''
+      return
+    }
+
+    setPreviewPortadaLocal((prev) => {
+      if (prev) URL.revokeObjectURL(prev)
+      return URL.createObjectURL(file)
+    })
+    setArchivoPortada(file)
+  }
+
+  const subirPortadaStorage = async (isbn: string, file: File): Promise<string> => {
+    const extRaw = file.name.split('.').pop()?.toLowerCase() || ''
+    const ext = ['jpg', 'jpeg', 'png', 'webp'].includes(extRaw)
+      ? extRaw
+      : file.type.split('/')[1]?.replace('jpeg', 'jpg') || 'jpg'
+    const ruta = `${userId}/${isbn}-${Date.now()}.${ext}`
+
+    const { error: uploadError } = await supabase.storage
+      .from(BUCKET_PORTADAS)
+      .upload(ruta, file, {
+        cacheControl: '3600',
+        upsert: true,
+        contentType: file.type || `image/${ext}`,
+      })
+
+    if (uploadError) throw uploadError
+
+    const {
+      data: { publicUrl },
+    } = supabase.storage.from(BUCKET_PORTADAS).getPublicUrl(ruta)
+
+    return publicUrl
+  }
 
   const mostrarAvisoTemporal = (texto: string) => {
     setMensajeCamara(texto)
@@ -107,11 +191,16 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
     async (datos: FichaLibroPrevia, seguirEscaneando: boolean) => {
       setProcesando(true)
       try {
+        let portadaFinal = datos.portadaUrl
+        if (archivoPortada) {
+          portadaFinal = await subirPortadaStorage(datos.isbn, archivoPortada)
+        }
+
         const { error: catError } = await supabase.from('libros_catalogo').upsert({
           isbn: datos.isbn,
           titulo: datos.titulo.trim(),
           autor: datos.autor.trim(),
-          portada_url: datos.portadaUrl,
+          portada_url: portadaFinal,
           genero: datos.genero || 'Otros',
           sinopsis: datos.sinopsis?.trim() || null,
         })
@@ -125,6 +214,7 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
             propietario_id: userId,
             estado: 'disponible',
             visible_local: false,
+            visible_amigos: false,
           })
           .select('id')
           .single()
@@ -147,6 +237,7 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
           }
         }
 
+        limpiarSeleccionPortada()
         onBookAdded()
 
         if (seguirEscaneando) {
@@ -163,7 +254,16 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
         setProcesando(false)
       }
     },
-    [supabase, userId, onBookAdded, onClose, s.errorGuardarLibro]
+    [
+      archivoPortada,
+      subirPortadaStorage,
+      supabase,
+      userId,
+      limpiarSeleccionPortada,
+      onBookAdded,
+      onClose,
+      s.errorGuardarLibro,
+    ]
   )
 
   const buscarFichaPorIsbn = useCallback(
@@ -175,6 +275,7 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
         return
       }
 
+      limpiarSeleccionPortada()
       setProcesando(true)
 
       try {
@@ -216,12 +317,17 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
             if (resGoogle.ok) {
               const dataGoogle = await resGoogle.json()
               const items = Array.isArray(dataGoogle.items) ? dataGoogle.items : []
-              const itemsCoincidentes = items.filter((item: { volumeInfo?: { industryIdentifiers?: { identifier?: string }[] } }) => {
-                const ids = item?.volumeInfo?.industryIdentifiers || []
-                return ids.some(
-                  (idObj) => idObj?.identifier?.replace(/[^0-9Xx]/g, '').toUpperCase() === isbn
-                )
-              })
+              const itemsCoincidentes = items.filter(
+                (item: {
+                  volumeInfo?: { industryIdentifiers?: { identifier?: string }[] }
+                }) => {
+                  const ids = item?.volumeInfo?.industryIdentifiers || []
+                  return ids.some(
+                    (idObj) =>
+                      idObj?.identifier?.replace(/[^0-9Xx]/g, '').toUpperCase() === isbn
+                  )
+                }
+              )
               const itemsParaUsar = itemsCoincidentes.length > 0 ? itemsCoincidentes : []
 
               for (const item of itemsParaUsar) {
@@ -355,6 +461,7 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
     },
     [
       supabase,
+      limpiarSeleccionPortada,
       s.isbnLongitudInvalida,
       s.libroIsbnPrefijo,
       s.autorDesconocido,
@@ -472,7 +579,6 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
           return
         }
 
-        // Enumerar cámaras tras permiso concedido (excluyendo solo la frontal)
         if (camarasDisponibles.length === 0) {
           try {
             const todas = await Html5Qrcode.getCameras()
@@ -508,7 +614,6 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
           } catch {
             // Ignorar
           }
-          // Disparar pulso de enfoque para evitar que quede clavado en el fondo
           await forzarEnfoque(track, false)
         }
       } catch {
@@ -589,6 +694,8 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
     onClose()
   }
 
+  const portadaActivaPrevia = previewPortadaLocal || fichaPrevia?.portadaUrl || ''
+
   return (
     <div
       className="fixed inset-0 z-50 bg-black/80 flex items-end sm:items-center justify-center p-0 sm:p-4"
@@ -664,7 +771,7 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
               <div className="flex gap-3.5 bg-stone-50 border border-stone-200 rounded-2xl p-3">
                 <div className="w-16 h-24 rounded-lg overflow-hidden bg-stone-200 shrink-0 border border-stone-200">
                   <PortadaLibro
-                    src={fichaPrevia.portadaUrl}
+                    src={portadaActivaPrevia}
                     alt={fichaPrevia.titulo || s.portadaAltDefault}
                     isbn={fichaPrevia.isbn}
                     className="w-full h-full object-cover"
@@ -696,7 +803,63 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
                       ? s.fichaEncontradaAviso
                       : s.fichaNoEncontradaAviso}
                   </p>
+                  {!fichaPrevia.encontradoEnCatalogo && (
+                    <p className="text-[11px] text-amber-800/90 mt-0.5 leading-snug">
+                      {s.comprobarIsbnAviso ||
+                        'Comprueba que los números del ISBN son correctos'}
+                    </p>
+                  )}
                 </div>
+              </div>
+
+              {/* Selector de foto de portada (útil cuando no se detecta o falta portada) */}
+              <div className="bg-stone-50 border border-stone-200/90 rounded-2xl p-3 space-y-2">
+                <input
+                  ref={inputPortadaRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={handleSeleccionarFotoPortada}
+                  className="hidden"
+                />
+
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => inputPortadaRef.current?.click()}
+                    className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 inline-flex items-center gap-1.5 cursor-pointer transition"
+                  >
+                    <ImagePlus className="w-3.5 h-3.5 text-emerald-700" />
+                    <span>
+                      {archivoPortada
+                        ? esEuskera
+                          ? 'Argazkia aldatu'
+                          : 'Cambiar foto'
+                        : esEuskera
+                        ? 'Azalaren argazkia gehitu'
+                        : 'Añadir foto de portada'}
+                    </span>
+                  </button>
+
+                  {archivoPortada && (
+                    <button
+                      type="button"
+                      onClick={limpiarSeleccionPortada}
+                      className="px-2.5 py-1.5 rounded-xl text-[11px] font-medium text-red-600 hover:bg-red-50 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>{esEuskera ? 'Kendu' : 'Quitar foto'}</span>
+                    </button>
+                  )}
+                </div>
+
+                <p className="text-[11px] text-stone-500 leading-snug">
+                  {archivoPortada
+                    ? archivoPortada.name
+                    : esEuskera
+                    ? 'Kamerarekin atera edo galeriatik aukeratu ISBNak azala ez badu ekartzen.'
+                    : 'Haz una foto o elige imagen si el ISBN no ha devuelto portada.'}
+                </p>
               </div>
 
               <div>
@@ -775,6 +938,7 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
                   <button
                     type="button"
                     onClick={() => {
+                      limpiarSeleccionPortada()
                       setFichaPrevia(null)
                       escaneadoRef.current = false
                     }}
