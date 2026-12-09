@@ -8,8 +8,10 @@ import {
   Edit3,
   Eye,
   ImagePlus,
+  MessageSquarePlus,
   Save,
   Send,
+  Star,
   Trash2,
   Users,
   X,
@@ -54,6 +56,19 @@ interface ClubCompartible {
   nombre: string
 }
 
+interface ResenaFila {
+  id: string
+  isbn: string
+  club_id: string | null
+  usuario_id: string
+  puntuacion: number
+  comentario: string | null
+}
+
+interface ResenaConAutor extends ResenaFila {
+  autorNombre: string
+}
+
 interface LibroModalProps {
   libro: LibroDetalle | null
   onClose: () => void
@@ -64,6 +79,24 @@ const ESTADOS_EJEMPLAR = ['disponible', 'prestado', 'no_disponible'] as const
 const BUCKET_PORTADAS = 'portadas'
 const MAX_BYTES_PORTADA = 5 * 1024 * 1024
 
+function extraerNombrePerfil(
+  perfil: Record<string, unknown> | undefined,
+  fallback: string
+): string {
+  if (!perfil) return fallback
+  const candidatos = [
+    perfil.alias,
+    perfil.nombre,
+    perfil.nombre_completo,
+    perfil.full_name,
+    perfil.username,
+  ]
+  for (const val of candidatos) {
+    if (typeof val === 'string' && val.trim()) return val.trim()
+  }
+  return fallback
+}
+
 export default function LibroModal({
   libro,
   onClose,
@@ -73,6 +106,7 @@ export default function LibroModal({
   const esEuskera = idioma === 'eu'
   const supabase = useMemo(() => createClient(), [])
 
+  const [usuarioActualId, setUsuarioActualId] = useState<string | null>(null)
   const [editando, setEditando] = useState(false)
   const [titulo, setTitulo] = useState('')
   const [autor, setAutor] = useState('')
@@ -90,6 +124,13 @@ export default function LibroModal({
   const [clubesCompartidosIds, setClubesCompartidosIds] = useState<Set<string>>(new Set())
   const [clubesOriginalesIds, setClubesOriginalesIds] = useState<Set<string>>(new Set())
   const [cargandoClubes, setCargandoClubes] = useState(false)
+
+  const [resenas, setResenas] = useState<ResenaConAutor[]>([])
+  const [cargandoResenas, setCargandoResenas] = useState(false)
+  const [miPuntuacion, setMiPuntuacion] = useState<number>(5)
+  const [miComentario, setMiComentario] = useState('')
+  const [miResenaId, setMiResenaId] = useState<string | null>(null)
+  const [guardandoResena, setGuardandoResena] = useState(false)
 
   const [ejemplarSeleccionadoId, setEjemplarSeleccionadoId] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
@@ -123,13 +164,101 @@ export default function LibroModal({
     }
   }, [])
 
+  const cargarResenasLibro = useCallback(
+    async (isbnTarget: string, userIdActual: string | null, canceladoRef?: { current: boolean }) => {
+      if (!isbnTarget) return
+      setCargandoResenas(true)
+      try {
+        const { data: filasRaw, error } = await supabase
+          .from('resenas_libro')
+          .select('id, isbn, club_id, usuario_id, puntuacion, comentario')
+          .eq('isbn', isbnTarget)
+
+        if (error) throw error
+        if (canceladoRef?.current) return
+
+        const filas = (filasRaw || []) as ResenaFila[]
+        const autorIds = Array.from(
+          new Set(filas.map((f) => f.usuario_id).filter((id): id is string => Boolean(id)))
+        )
+
+        const mapaNombres = new Map<string, string>()
+        if (autorIds.length > 0) {
+          const { data: perfilesData } = await supabase
+            .from('perfiles')
+            .select('*')
+            .in('id', autorIds)
+
+          if (canceladoRef?.current) return
+          ;(perfilesData || []).forEach((p) => {
+            const row = p as Record<string, unknown>
+            const pid = typeof row.id === 'string' ? row.id : null
+            if (pid) {
+              mapaNombres.set(
+                pid,
+                extraerNombrePerfil(row, esEuskera ? 'Kidea' : 'Lector/a')
+              )
+            }
+          })
+        }
+
+        const enriquecidas: ResenaConAutor[] = filas.map((f) => ({
+          ...f,
+          puntuacion: Number(f.puntuacion) || 0,
+          autorNombre:
+            f.usuario_id === userIdActual
+              ? esEuskera
+                ? 'Zu'
+                : 'Tú'
+              : mapaNombres.get(f.usuario_id) || (esEuskera ? 'Kidea' : 'Lector/a'),
+        }))
+
+        // Mostrar primero la del usuario actual si existe
+        enriquecidas.sort((a, b) => {
+          if (a.usuario_id === userIdActual) return -1
+          if (b.usuario_id === userIdActual) return 1
+          return 0
+        })
+
+        setResenas(enriquecidas)
+
+        if (userIdActual) {
+          const propia = filas.find((f) => f.usuario_id === userIdActual)
+          if (propia) {
+            setMiResenaId(propia.id)
+            setMiPuntuacion(Number(propia.puntuacion) || 5)
+            setMiComentario(propia.comentario || '')
+          } else {
+            setMiResenaId(null)
+            setMiPuntuacion(5)
+            setMiComentario('')
+          }
+        }
+      } catch {
+        if (!canceladoRef?.current) {
+          setResenas([])
+        }
+      } finally {
+        if (!canceladoRef?.current) {
+          setCargandoResenas(false)
+        }
+      }
+    },
+    [supabase, esEuskera]
+  )
+
   useEffect(() => {
     limpiarSeleccionPortada()
 
     if (!libro) {
+      setUsuarioActualId(null)
       setClubesUsuario([])
       setClubesCompartidosIds(new Set())
       setClubesOriginalesIds(new Set())
+      setResenas([])
+      setMiResenaId(null)
+      setMiComentario('')
+      setMiPuntuacion(5)
       return
     }
 
@@ -149,30 +278,38 @@ export default function LibroModal({
     const libre = candidatos.find((e) => e.estado === 'disponible') || candidatos[0]
     setEjemplarSeleccionadoId(libre?.id || libro.ejemplarId || null)
 
-    let activo = true
+    const canceladoRef = { current: false }
+
     const cargarEstadoInicial = async () => {
       const {
         data: { user },
       } = await supabase.auth.getUser()
-      if (!user || !activo) return
+      if (canceladoRef.current) return
+
+      const uid = user?.id || null
+      setUsuarioActualId(uid)
 
       const promesas: Promise<void>[] = []
 
       if (libro.isbn) {
+        promesas.push(cargarResenasLibro(libro.isbn, uid, canceladoRef))
+      }
+
+      if (uid && libro.isbn) {
         promesas.push(
           (async () => {
             const { data } = await supabase
               .from('lista_deseos')
               .select('id')
-              .eq('usuario_id', user.id)
+              .eq('usuario_id', uid)
               .eq('isbn', libro.isbn)
               .maybeSingle()
-            if (activo) setEnDeseos(Boolean(data))
+            if (!canceladoRef.current) setEnDeseos(Boolean(data))
           })()
         )
       }
 
-      if (libro.esPropio && libro.ejemplarId) {
+      if (uid && libro.esPropio && libro.ejemplarId) {
         setCargandoClubes(true)
         promesas.push(
           (async () => {
@@ -181,14 +318,14 @@ export default function LibroModal({
                 supabase
                   .from('miembros_club')
                   .select('club_id, clubes(id, nombre)')
-                  .eq('usuario_id', user.id),
+                  .eq('usuario_id', uid),
                 supabase
                   .from('ejemplares_club')
                   .select('club_id')
                   .eq('ejemplar_id', libro.ejemplarId!),
               ])
 
-              if (!activo) return
+              if (canceladoRef.current) return
 
               const lista: ClubCompartible[] = []
               const vistos = new Set<string>()
@@ -213,7 +350,7 @@ export default function LibroModal({
               setClubesCompartidosIds(new Set(compartidosSet))
               setClubesOriginalesIds(new Set(compartidosSet))
             } finally {
-              if (activo) setCargandoClubes(false)
+              if (!canceladoRef.current) setCargandoClubes(false)
             }
           })()
         )
@@ -228,9 +365,9 @@ export default function LibroModal({
 
     cargarEstadoInicial()
     return () => {
-      activo = false
+      canceladoRef.current = true
     }
-  }, [libro, supabase, esEuskera, limpiarSeleccionPortada])
+  }, [libro, supabase, esEuskera, limpiarSeleccionPortada, cargarResenasLibro])
 
   useEffect(() => {
     if (!libro) return
@@ -254,12 +391,117 @@ export default function LibroModal({
       ? ejemplarActivoClub.estado === 'disponible'
       : Boolean(libro.ejemplarId) && (libro.estado || 'disponible') === 'disponible')
 
+  const puntuacionesValidas = resenas
+    .map((r) => Number(r.puntuacion))
+    .filter((n) => Number.isFinite(n) && n >= 1 && n <= 5)
+
+  const mediaPuntuacion =
+    puntuacionesValidas.length > 0
+      ? (
+          puntuacionesValidas.reduce((acc, n) => acc + n, 0) /
+          puntuacionesValidas.length
+        ).toFixed(1)
+      : null
+
   const etiquetaEstado = (val: string) =>
     val === 'disponible'
       ? t.estanteria.estadoDisponible
       : val === 'prestado'
       ? t.estanteria.estadoPrestado
       : t.estanteria.estadoNoDisponible
+
+  const handleGuardarResena = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!libro.isbn || guardandoResena) return
+
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+    const uid = user?.id || usuarioActualId
+    if (!uid) return
+
+    setGuardandoResena(true)
+    setMensajeFeedback(null)
+
+    const comentarioLimpio = miComentario.trim() || null
+    const clubContexto = ejemplarActivoClub?.club_id || libro.clubId || null
+
+    try {
+      if (miResenaId) {
+        const { error } = await supabase
+          .from('resenas_libro')
+          .update({
+            puntuacion: miPuntuacion,
+            comentario: comentarioLimpio,
+          })
+          .eq('id', miResenaId)
+          .eq('usuario_id', uid)
+
+        if (error) throw error
+      } else {
+        const { error } = await supabase.from('resenas_libro').insert({
+          isbn: libro.isbn,
+          club_id: clubContexto,
+          usuario_id: uid,
+          puntuacion: miPuntuacion,
+          comentario: comentarioLimpio,
+        })
+
+        if (error) throw error
+      }
+
+      await cargarResenasLibro(libro.isbn, uid)
+      setMensajeFeedback({
+        tipo: 'ok',
+        texto: esEuskera
+          ? 'Balorazioa gorde da.'
+          : 'Valoración y comentario guardados.',
+      })
+    } catch {
+      setMensajeFeedback({
+        tipo: 'error',
+        texto: esEuskera
+          ? 'Ezin izan da balorazioa gorde.'
+          : 'No se pudo guardar la valoración.',
+      })
+    } finally {
+      setGuardandoResena(false)
+    }
+  }
+
+  const handleEliminarMiResena = async () => {
+    if (!miResenaId || !usuarioActualId || guardandoResena) return
+    setGuardandoResena(true)
+    setMensajeFeedback(null)
+
+    try {
+      const { error } = await supabase
+        .from('resenas_libro')
+        .delete()
+        .eq('id', miResenaId)
+        .eq('usuario_id', usuarioActualId)
+
+      if (error) throw error
+
+      setMiResenaId(null)
+      setMiPuntuacion(5)
+      setMiComentario('')
+      await cargarResenasLibro(libro.isbn, usuarioActualId)
+      setMensajeFeedback({
+        tipo: 'ok',
+        texto: esEuskera ? 'Balorazioa ezabatu da.' : 'Valoración eliminada.',
+      })
+    } catch {
+      setMensajeFeedback({
+        tipo: 'error',
+        texto: esEuskera
+          ? 'Ezin izan da balorazioa ezabatu.'
+          : 'No se pudo eliminar la valoración.',
+      })
+    } finally {
+      setGuardandoResena(false)
+    }
+  }
 
   const handleSeleccionarFotoPortada = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -699,6 +941,16 @@ export default function LibroModal({
                     </span>
                   )}
 
+                  {mediaPuntuacion && (
+                    <span className="text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200/80 px-2.5 py-0.5 rounded-full inline-flex items-center gap-1">
+                      <Star className="w-3 h-3 fill-amber-400 text-amber-500" />
+                      <span>{mediaPuntuacion}</span>
+                      <span className="text-[10px] font-normal text-amber-700">
+                        ({puntuacionesValidas.length})
+                      </span>
+                    </span>
+                  )}
+
                   {esPropio && (
                     <span
                       className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
@@ -1098,6 +1350,152 @@ export default function LibroModal({
             </>
           )}
         </div>
+
+        {/* Valoraciones y comentarios de la comunidad (resenas_libro) */}
+        {!editando && (
+          <div className="mt-4 bg-stone-50 border border-stone-200/80 rounded-2xl p-3.5 space-y-3 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 font-semibold text-stone-800">
+                <MessageSquarePlus className="w-3.5 h-3.5 text-emerald-700" />
+                <span>
+                  {esEuskera
+                    ? 'Komunitatearen balorazioak eta iruzkinak'
+                    : 'Valoraciones y comentarios'}
+                </span>
+              </div>
+              {mediaPuntuacion && (
+                <span className="text-[11px] font-semibold text-amber-800 inline-flex items-center gap-1">
+                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                  <span>{mediaPuntuacion} / 5</span>
+                </span>
+              )}
+            </div>
+
+            {usuarioActualId && (
+              <form
+                onSubmit={handleGuardarResena}
+                className="bg-white border border-stone-200 rounded-xl p-2.5 space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-stone-700">
+                    {miResenaId
+                      ? esEuskera
+                        ? 'Zure balorazioa'
+                        : 'Tu valoración'
+                      : esEuskera
+                      ? 'Baloratu eta iruzkina utzi'
+                      : 'Valora y deja un comentario'}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {[1, 2, 3, 4, 5].map((estrella) => (
+                      <button
+                        key={estrella}
+                        type="button"
+                        onClick={() => setMiPuntuacion(estrella)}
+                        aria-label={`${estrella} ${esEuskera ? 'izar' : 'estrellas'}`}
+                        className="p-0.5 cursor-pointer"
+                      >
+                        <Star
+                          className={`w-4 h-4 transition ${
+                            estrella <= miPuntuacion
+                              ? 'fill-amber-400 text-amber-500'
+                              : 'text-stone-300'
+                          }`}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <textarea
+                  rows={2}
+                  value={miComentario}
+                  onChange={(e) => setMiComentario(e.target.value)}
+                  placeholder={
+                    esEuskera
+                      ? 'Idatzi liburuari buruzko iruzkina (aukerakoa)...'
+                      : 'Escribe un comentario sobre el libro (opcional)...'
+                  }
+                  className="w-full px-3 py-1.5 border border-stone-200 rounded-lg text-xs text-stone-900 focus:outline-none focus:border-emerald-600 resize-none"
+                />
+
+                <div className="flex items-center justify-end gap-1.5">
+                  {miResenaId && (
+                    <button
+                      type="button"
+                      onClick={handleEliminarMiResena}
+                      disabled={guardandoResena}
+                      className="px-2.5 py-1 rounded-lg text-[11px] font-medium text-red-600 hover:bg-red-50 cursor-pointer disabled:opacity-50"
+                    >
+                      {esEuskera ? 'Ezabatu' : 'Borrar'}
+                    </button>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={guardandoResena}
+                    className="px-3 py-1 rounded-lg text-[11px] font-semibold bg-emerald-700 hover:bg-emerald-800 text-white cursor-pointer disabled:opacity-50"
+                  >
+                    {guardandoResena
+                      ? esEuskera
+                        ? 'Gordetzen...'
+                        : 'Guardando...'
+                      : miResenaId
+                      ? esEuskera
+                        ? 'Eguneratu'
+                        : 'Actualizar'
+                      : esEuskera
+                      ? 'Argitaratu'
+                      : 'Publicar'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {cargandoResenas ? (
+              <p className="text-[11px] text-stone-400">
+                {esEuskera ? 'Balorazioak kargatzen...' : 'Cargando valoraciones...'}
+              </p>
+            ) : resenas.length === 0 ? (
+              <p className="text-[11px] text-stone-500">
+                {esEuskera
+                  ? 'Oraindik ez dago baloraziorik liburu honetan.'
+                  : 'Todavía no hay valoraciones para este libro.'}
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {resenas.map((r) => (
+                  <div
+                    key={r.id}
+                    className="bg-white border border-stone-200/80 rounded-xl p-2.5 space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-stone-800 text-[11px] truncate">
+                        {r.autorNombre}
+                      </span>
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <Star
+                            key={n}
+                            className={`w-3 h-3 ${
+                              n <= r.puntuacion
+                                ? 'fill-amber-400 text-amber-500'
+                                : 'text-stone-200'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                    {r.comentario && (
+                      <p className="text-stone-600 leading-relaxed whitespace-pre-line text-xs">
+                        {r.comentario}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {mensajeFeedback && (
           <p
