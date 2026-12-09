@@ -515,6 +515,11 @@ export default function Home() {
     })
   }, [librosLeidos, busquedaLeidos])
 
+  const leidosIsbnsSet = useMemo(
+    () => new Set(librosLeidos.map((l) => l.isbn).filter(Boolean)),
+    [librosLeidos]
+  )
+
   const resumenContadores = useMemo(() => {
     const disponibles = misLibros.filter((l) => l.estado === 'disponible').length
     const prestados = misLibros.filter((l) => l.estado === 'prestado').length
@@ -1718,6 +1723,7 @@ export default function Home() {
         {tab === 'rankings' && (
           <RankingsTab
             userId={user.id}
+            leidosIsbnsExternos={leidosIsbnsSet}
             onSeleccionarLibro={handleSeleccionarDesdeRanking}
             onSolicitado={() => cargarDatos(user.id)}
           />

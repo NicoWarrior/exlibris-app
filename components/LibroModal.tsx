@@ -157,6 +157,9 @@ export default function LibroModal({
     }
   }, [previewPortadaLocal])
 
+  const inputPortadaRef = useRef<HTMLInputElement | null>(null)
+  const inputGaleriaRef = useRef<HTMLInputElement | null>(null)
+
   const limpiarSeleccionPortada = useCallback(() => {
     setArchivoPortada(null)
     setPreviewPortadaLocal((prev) => {
@@ -165,6 +168,9 @@ export default function LibroModal({
     })
     if (inputPortadaRef.current) {
       inputPortadaRef.current.value = ''
+    }
+    if (inputGaleriaRef.current) {
+      inputGaleriaRef.current.value = ''
     }
   }, [])
 
@@ -1069,6 +1075,13 @@ export default function LibroModal({
           <div className="mt-4 space-y-3 text-xs">
             <div className="bg-stone-50 border border-stone-200/90 rounded-2xl p-3 flex items-center justify-between gap-2 flex-wrap">
               <input
+                ref={inputGaleriaRef}
+                type="file"
+                accept="image/*"
+                onChange={handleSeleccionarFotoPortada}
+                className="hidden"
+              />
+              <input
                 ref={inputPortadaRef}
                 type="file"
                 accept="image/*"
@@ -1085,12 +1098,12 @@ export default function LibroModal({
                   {archivoPortada
                     ? archivoPortada.name
                     : esEuskera
-                    ? 'Atera argazkia edo hautatu irudia'
-                    : 'Haz foto o elige imagen'}
+                    ? 'Hautatu galeriatik edo atera argazkia'
+                    : 'Elige de la galería o haz una foto'}
                 </p>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
                 {archivoPortada && (
                   <button
                     type="button"
@@ -1102,11 +1115,19 @@ export default function LibroModal({
                 )}
                 <button
                   type="button"
+                  onClick={() => inputGaleriaRef.current?.click()}
+                  className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ImagePlus className="w-3.5 h-3.5 text-emerald-700" />
+                  <span>{esEuskera ? 'Galeria' : 'Galería'}</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => inputPortadaRef.current?.click()}
                   className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <ImagePlus className="w-3.5 h-3.5 text-emerald-700" />
-                  <span>{esEuskera ? 'Argazkia' : 'Subir foto'}</span>
+                  <span>{esEuskera ? 'Kamera' : 'Cámara'}</span>
                 </button>
               </div>
             </div>

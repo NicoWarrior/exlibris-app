@@ -58,6 +58,7 @@ export interface SeleccionLibroRanking {
 
 interface RankingsTabProps {
   userId: string
+  leidosIsbnsExternos?: Set<string>
   onSeleccionarLibro?: (libro: SeleccionLibroRanking) => void
   onSolicitado?: () => void
 }
@@ -122,6 +123,7 @@ function puntuarRelevancia(libro: CatalogoItem, ejemplaresEnClub: EjemplarClubIn
 
 export default function RankingsTab({
   userId,
+  leidosIsbnsExternos,
   onSeleccionarLibro,
   onSolicitado,
 }: RankingsTabProps) {
@@ -143,8 +145,10 @@ export default function RankingsTab({
   const [catalogo, setCatalogo] = useState<CatalogoItem[]>([])
   const [ejemplaresPorIsbn, setEjemplaresPorIsbn] = useState<Record<string, EjemplarClubInfo[]>>({})
   const [deseosIsbns, setDeseosIsbns] = useState<Set<string>>(new Set())
-  const [leidosIsbns, setLeidosIsbns] = useState<Set<string>>(new Set())
+  const [leidosIsbnsInternos, setLeidosIsbnsInternos] = useState<Set<string>>(new Set())
   const [guardandoDeseoIsbn, setGuardandoDeseoIsbn] = useState<string | null>(null)
+
+  const leidosIsbns = leidosIsbnsExternos ?? leidosIsbnsInternos
 
   const txt = useMemo(
     () => ({
@@ -236,7 +240,7 @@ export default function RankingsTab({
       ])
 
       setDeseosIsbns(new Set((deseosData || []).map((d) => d.isbn).filter(Boolean)))
-      setLeidosIsbns(new Set((leidosData || []).map((l) => l.isbn).filter(Boolean)))
+      setLeidosIsbnsInternos(new Set((leidosData || []).map((l) => l.isbn).filter(Boolean)))
 
       // 3. Clubes del usuario y ejemplares compartidos en esos clubes via ejemplares_club
       const { data: membresiasUsuario } = await supabase
