@@ -24,6 +24,7 @@ import {
   Bell,
   BellRing,
   Bookmark,
+  BookCheck,
   BookOpen,
   Compass,
   LayoutGrid,
@@ -46,20 +47,22 @@ import {
 
 type TabPrincipal = 'estanteria' | 'rankings' | 'comparte' | 'prestamos'
 
+interface CatalogoLibro {
+  isbn: string
+  titulo: string
+  autor: string
+  portada_url: string
+  genero?: string | null
+  sinopsis?: string | null
+  premios?: string | null
+}
+
 interface LibroEstanteria {
   id: string
   estado: string
   visible_local?: boolean
   visible_amigos?: boolean
-  libros_catalogo: {
-    isbn: string
-    titulo: string
-    autor: string
-    portada_url: string
-    genero?: string | null
-    sinopsis?: string | null
-    premios?: string | null
-  }
+  libros_catalogo: CatalogoLibro
 }
 
 interface LibroDeseo {
@@ -73,6 +76,13 @@ interface LibroDeseo {
   propietario_nombre: string | null
   propietario_id?: string | null
   estado_actual?: string | null
+}
+
+interface LibroLeidoItem {
+  id: string
+  isbn: string
+  marcado_en?: string | null
+  catalogo: CatalogoLibro
 }
 
 export default function Home() {
@@ -134,8 +144,10 @@ export default function Home() {
   const [pushActivo, setPushActivo] = useState(false)
   const [activandoPush, setActivandoPush] = useState(false)
 
-  const [subTabEstanteria, setSubTabEstanteria] = useState<'propios' | 'deseos'>('propios')
+  const [subTabEstanteria, setSubTabEstanteria] = useState<'propios' | 'deseos' | 'leidos'>('propios')
   const [listaDeseos, setListaDeseos] = useState<LibroDeseo[]>([])
+  const [librosLeidos, setLibrosLeidos] = useState<LibroLeidoItem[]>([])
+  const [busquedaLeidos, setBusquedaLeidos] = useState('')
   const [pidiendoDeseoId, setPidiendoDeseoId] = useState<string | null>(null)
 
   const [vistaEstanteria, setVistaEstanteria] = useState<'grid' | 'lista'>('grid')
@@ -310,6 +322,48 @@ export default function Home() {
       } else {
         setListaDeseos([])
       }
+
+      // Cargar libros leídos del usuario
+      const { data: leidosData } = await supabase
+        .from('libros_leidos')
+        .select('id, isbn, marcado_en')
+        .eq('usuario_id', uid)
+        .order('marcado_en', { ascending: false })
+
+      if (leidosData && leidosData.length > 0) {
+        const isbnsLeidos = Array.from(new Set(leidosData.map((l) => l.isbn).filter(Boolean)))
+        const { data: catalogoLeidos } =
+          isbnsLeidos.length > 0
+            ? await supabase
+                .from('libros_catalogo')
+                .select('isbn, titulo, autor, portada_url, genero, sinopsis, premios')
+                .in('isbn', isbnsLeidos)
+            : { data: [] }
+
+        const mapaCat = new Map<string, CatalogoLibro>()
+        ;(catalogoLeidos || []).forEach((c) => {
+          if (c?.isbn) mapaCat.set(c.isbn, c)
+        })
+
+        setLibrosLeidos(
+          leidosData.map((l) => ({
+            id: l.id,
+            isbn: l.isbn,
+            marcado_en: l.marcado_en || null,
+            catalogo: mapaCat.get(l.isbn) || {
+              isbn: l.isbn,
+              titulo: `ISBN: ${l.isbn}`,
+              autor: t.estanteria.sinDatosCatalogo,
+              portada_url: '',
+              genero: 'Otros',
+              sinopsis: null,
+              premios: null,
+            },
+          }))
+        )
+      } else {
+        setLibrosLeidos([])
+      }
     },
     [supabase, t.estanteria.sinDatosCatalogo, locale]
   )
@@ -451,6 +505,16 @@ export default function Home() {
     })
   }, [misLibros, busquedaEstanteria, estadoFiltro, generoFiltro])
 
+  const leidosFiltrados = useMemo(() => {
+    const q = busquedaLeidos.trim().toLowerCase()
+    if (!q) return librosLeidos
+    return librosLeidos.filter((item) => {
+      const titulo = item.catalogo?.titulo?.toLowerCase() || ''
+      const autor = item.catalogo?.autor?.toLowerCase() || ''
+      return titulo.includes(q) || autor.includes(q) || item.isbn.toLowerCase().includes(q)
+    })
+  }, [librosLeidos, busquedaLeidos])
+
   const resumenContadores = useMemo(() => {
     const disponibles = misLibros.filter((l) => l.estado === 'disponible').length
     const prestados = misLibros.filter((l) => l.estado === 'prestado').length
@@ -560,6 +624,7 @@ export default function Home() {
     setUser(null)
     setMisLibros([])
     setListaDeseos([])
+    setLibrosLeidos([])
   }
 
   const abrirDetalleLibro = (item: LibroEstanteria) => {
@@ -580,26 +645,44 @@ export default function Home() {
     })
   }
 
-  const handleSeleccionarDesdeRanking = (seleccion: SeleccionLibroRanking) => {
-  const ejemplarDisponible =
-    seleccion.ejemplaresClub.find((e) => e.estado === 'disponible') ||
-    seleccion.ejemplaresClub[0]
+  const abrirDetalleLeido = (item: LibroLeidoItem) => {
+    const propioCoincidente = misLibros.find((m) => m.libros_catalogo.isbn === item.isbn)
+    if (propioCoincidente) {
+      abrirDetalleLibro(propioCoincidente)
+      return
+    }
+    setLibroSeleccionado({
+      esPropio: false,
+      isbn: item.catalogo.isbn,
+      titulo: item.catalogo.titulo,
+      autor: item.catalogo.autor,
+      portada_url: item.catalogo.portada_url,
+      genero: item.catalogo.genero,
+      sinopsis: item.catalogo.sinopsis,
+      premios: item.catalogo.premios,
+    })
+  }
 
-  setLibroSeleccionado({
-    ejemplarId: ejemplarDisponible?.id,
-    estado: ejemplarDisponible?.estado || 'disponible',
-    propietarioNombre: ejemplarDisponible?.propietario_nombre || '',
-    esPropio: false,
-    isbn: seleccion.isbn,
-    titulo: seleccion.titulo,
-    autor: seleccion.autor,
-    portada_url: seleccion.portada_url,
-    genero: seleccion.genero,
-    sinopsis: seleccion.sinopsis,
-    premios: seleccion.premios,
-    ejemplaresClub: seleccion.ejemplaresClub,
-  })
-}
+  const handleSeleccionarDesdeRanking = (seleccion: SeleccionLibroRanking) => {
+    const ejemplarDisponible =
+      seleccion.ejemplaresClub.find((e) => e.estado === 'disponible') ||
+      seleccion.ejemplaresClub[0]
+
+    setLibroSeleccionado({
+      ejemplarId: ejemplarDisponible?.id,
+      estado: ejemplarDisponible?.estado || 'disponible',
+      propietarioNombre: ejemplarDisponible?.propietario_nombre || '',
+      esPropio: false,
+      isbn: seleccion.isbn,
+      titulo: seleccion.titulo,
+      autor: seleccion.autor,
+      portada_url: seleccion.portada_url,
+      genero: seleccion.genero,
+      sinopsis: seleccion.sinopsis,
+      premios: seleccion.premios,
+      ejemplaresClub: seleccion.ejemplaresClub,
+    })
+  }
 
   if (loading) {
     return (
@@ -1108,6 +1191,12 @@ export default function Home() {
                         ` · ${resumenContadores.prestados} ${t.estanteria.prestados}`}
                     </span>
                   )}
+                  {librosLeidos.length > 0 && (
+                    <span>
+                      {' '}
+                      · {librosLeidos.length} {esEuskera ? 'irakurrita' : 'leídos'}
+                    </span>
+                  )}
                 </p>
               </div>
 
@@ -1133,11 +1222,11 @@ export default function Home() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-1.5 bg-stone-200/70 p-1 rounded-xl text-xs font-semibold mb-4">
+            <div className="grid grid-cols-3 gap-1.5 bg-stone-200/70 p-1 rounded-xl text-xs font-semibold mb-4">
               <button
                 type="button"
                 onClick={() => setSubTabEstanteria('propios')}
-                className={`py-1.5 rounded-lg transition cursor-pointer ${
+                className={`py-1.5 px-2 rounded-lg transition truncate cursor-pointer ${
                   subTabEstanteria === 'propios'
                     ? 'bg-white text-stone-900 shadow-2xs'
                     : 'text-stone-600 hover:text-stone-900'
@@ -1148,20 +1237,124 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => setSubTabEstanteria('deseos')}
-                className={`py-1.5 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`py-1.5 px-2 rounded-lg transition flex items-center justify-center gap-1 truncate cursor-pointer ${
                   subTabEstanteria === 'deseos'
                     ? 'bg-white text-stone-900 shadow-2xs'
                     : 'text-stone-600 hover:text-stone-900'
                 }`}
               >
-                <Bookmark className="w-3.5 h-3.5 text-amber-600" />
-                <span>
+                <Bookmark className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                <span className="truncate">
                   {t.estanteria.meLoApunto} ({listaDeseos.length})
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubTabEstanteria('leidos')}
+                className={`py-1.5 px-2 rounded-lg transition flex items-center justify-center gap-1 truncate cursor-pointer ${
+                  subTabEstanteria === 'leidos'
+                    ? 'bg-white text-stone-900 shadow-2xs'
+                    : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                <BookCheck className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                <span className="truncate">
+                  {esEuskera ? 'Irakurrita' : 'Leídos'} ({librosLeidos.length})
                 </span>
               </button>
             </div>
 
-            {subTabEstanteria === 'deseos' ? (
+            {subTabEstanteria === 'leidos' ? (
+              <div className="space-y-3">
+                <div className="relative">
+                  <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={busquedaLeidos}
+                    onChange={(e) => setBusquedaLeidos(e.target.value)}
+                    placeholder={
+                      esEuskera
+                        ? 'Bilatu irakurritako liburua izenburu edo egilearen arabera...'
+                        : 'Buscar libro leído por título o autor...'
+                    }
+                    className="w-full pl-9 pr-8 py-2 bg-white border border-stone-200 rounded-xl text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-emerald-600"
+                  />
+                  {busquedaLeidos && (
+                    <button
+                      type="button"
+                      onClick={() => setBusquedaLeidos('')}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {librosLeidos.length === 0 ? (
+                  <div className="bg-white border border-dashed border-stone-300 rounded-2xl p-10 text-center">
+                    <BookCheck className="w-10 h-10 text-stone-300 mx-auto mb-3" />
+                    <h2 className="font-semibold text-stone-800 mb-1 text-sm">
+                      {esEuskera
+                        ? 'Oraindik ez duzu libururik irakurrita markatu'
+                        : 'Todavía no has marcado libros como leídos'}
+                    </h2>
+                    <p className="text-xs text-stone-500 max-w-xs mx-auto">
+                      {esEuskera
+                        ? 'Ireki edozein libururen fitxa eta sakatu "Irakurrita" zure erreferentzia-zerrendan gordetzeko.'
+                        : 'Abre la ficha de cualquier libro y pulsa "Leído" para tenerlo aquí como referencia.'}
+                    </p>
+                  </div>
+                ) : leidosFiltrados.length === 0 ? (
+                  <div className="bg-white border border-stone-200 rounded-2xl p-8 text-center">
+                    <p className="text-xs font-semibold text-stone-700">
+                      {t.estanteria.sinResultadosFiltro}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {leidosFiltrados.map((item) => (
+                      <div
+                        key={item.id}
+                        onClick={() => abrirDetalleLeido(item)}
+                        className="bg-white rounded-xl border border-stone-200 p-2.5 flex items-center gap-3 cursor-pointer hover:border-emerald-500 transition"
+                      >
+                        <div className="w-11 h-16 rounded-lg overflow-hidden bg-stone-100 shrink-0">
+                          <PortadaLibro
+                            src={item.catalogo?.portada_url}
+                            alt={item.catalogo?.titulo || 'Libro'}
+                            isbn={item.isbn}
+                          />
+                        </div>
+
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-start justify-between gap-2">
+                            <h3 className="font-semibold text-stone-900 text-xs line-clamp-1">
+                              {item.catalogo?.titulo}
+                            </h3>
+                            <span className="shrink-0 text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80 px-2 py-0.5 rounded-full inline-flex items-center gap-1">
+                              <BookCheck className="w-3 h-3" />
+                              {esEuskera ? 'Irakurrita' : 'Leído'}
+                            </span>
+                          </div>
+
+                          <p className="text-[11px] text-stone-500 truncate mt-0.5">
+                            {item.catalogo?.autor}
+                          </p>
+
+                          <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                            {item.catalogo?.genero && (
+                              <span className="text-[10px] font-medium bg-stone-100 text-stone-600 px-2 py-0.5 rounded-md">
+                                {traducirGenero(item.catalogo.genero)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : subTabEstanteria === 'deseos' ? (
               listaDeseos.length === 0 ? (
                 <div className="bg-white border border-dashed border-stone-300 rounded-2xl p-10 text-center">
                   <Bookmark className="w-10 h-10 text-stone-300 mx-auto mb-3" />
@@ -1642,26 +1835,26 @@ export default function Home() {
       />
 
       <TourGuia
-  userId={user.id}
-  abiertoManual={verGuiaManual}
-  onCerrarManual={() => setVerGuiaManual(false)}
-  onCambiarTab={(tabDestino) => {
-    if (
-      tabDestino === 'estanteria' ||
-      tabDestino === 'rankings' ||
-      tabDestino === 'prestamos'
-    ) {
-      setTab(tabDestino)
-    } else if (
-      tabDestino === 'clubes' ||
-      tabDestino === 'amigos' ||
-      tabDestino === 'barrio'
-    ) {
-      setTab('comparte')
-      setSubTabComparte(tabDestino)
-    }
-  }}
-/>
+        userId={user.id}
+        abiertoManual={verGuiaManual}
+        onCerrarManual={() => setVerGuiaManual(false)}
+        onCambiarTab={(tabDestino) => {
+          if (
+            tabDestino === 'estanteria' ||
+            tabDestino === 'rankings' ||
+            tabDestino === 'prestamos'
+          ) {
+            setTab(tabDestino)
+          } else if (
+            tabDestino === 'clubes' ||
+            tabDestino === 'amigos' ||
+            tabDestino === 'barrio'
+          ) {
+            setTab('comparte')
+            setSubTabComparte(tabDestino)
+          }
+        }}
+      />
 
       {showCompartirEstanteria && (
         <CompartirEstanteriaModal

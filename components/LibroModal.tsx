@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Award,
   Bookmark,
+  BookCheck,
   Check,
   Edit3,
   ImagePlus,
@@ -131,6 +132,9 @@ export default function LibroModal({
   const [miComentario, setMiComentario] = useState('')
   const [miResenaId, setMiResenaId] = useState<string | null>(null)
   const [guardandoResena, setGuardandoResena] = useState(false)
+
+  const [marcadoLeido, setMarcadoLeido] = useState(false)
+  const [cambiandoLeido, setCambiandoLeido] = useState(false)
 
   const [ejemplarSeleccionadoId, setEjemplarSeleccionadoId] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
@@ -262,6 +266,7 @@ export default function LibroModal({
       setMiResenaId(null)
       setMiComentario('')
       setMiPuntuacion(5)
+      setMarcadoLeido(false)
       return
     }
 
@@ -308,6 +313,18 @@ export default function LibroModal({
               .eq('isbn', libro.isbn)
               .maybeSingle()
             if (!canceladoRef.current) setEnDeseos(Boolean(data))
+          })()
+        )
+
+        promesas.push(
+          (async () => {
+            const { data } = await supabase
+              .from('libros_leidos')
+              .select('id')
+              .eq('usuario_id', uid)
+              .eq('isbn', libro.isbn)
+              .maybeSingle()
+            if (!canceladoRef.current) setMarcadoLeido(Boolean(data))
           })()
         )
       }
@@ -416,6 +433,62 @@ export default function LibroModal({
       : val === 'prestado'
       ? t.estanteria.estadoPrestado
       : t.estanteria.estadoNoDisponible
+
+  const handleToggleLeido = async () => {
+    if (!libro.isbn || cambiandoLeido) return
+
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+    const uid = user?.id || usuarioActualId
+    if (!uid) return
+
+    setCambiandoLeido(true)
+    setMensajeFeedback(null)
+
+    try {
+      if (marcadoLeido) {
+        const { error } = await supabase
+          .from('libros_leidos')
+          .delete()
+          .eq('usuario_id', uid)
+          .eq('isbn', libro.isbn)
+
+        if (error) throw error
+        setMarcadoLeido(false)
+        setMensajeFeedback({
+          tipo: 'ok',
+          texto: esEuskera
+            ? 'Irakurritako zerrendatik kendu da.'
+            : 'Quitado de tus libros leídos.',
+        })
+      } else {
+        const { error } = await supabase.from('libros_leidos').insert({
+          usuario_id: uid,
+          isbn: libro.isbn,
+        })
+
+        if (error) throw error
+        setMarcadoLeido(true)
+        setMensajeFeedback({
+          tipo: 'ok',
+          texto: esEuskera
+            ? 'Irakurrita gisa markatu da.'
+            : 'Marcado como leído.',
+        })
+      }
+      onActualizado()
+    } catch {
+      setMensajeFeedback({
+        tipo: 'error',
+        texto: esEuskera
+          ? 'Ezin izan da egoera eguneratu.'
+          : 'No se pudo actualizar el estado de leído.',
+      })
+    } finally {
+      setCambiandoLeido(false)
+    }
+  }
 
   const handleGuardarResena = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -872,7 +945,6 @@ export default function LibroModal({
         className="w-full max-w-lg max-h-[88vh] overflow-y-auto bg-white rounded-3xl p-5 sm:p-6 shadow-2xl border border-stone-200 text-stone-900"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Barra superior */}
         <div className="flex items-start justify-between gap-3 pb-3.5 border-b border-stone-100">
           <span className="text-[11px] font-mono text-stone-400 truncate">
             ISBN {libro.isbn}
@@ -900,7 +972,7 @@ export default function LibroModal({
           </div>
         </div>
 
-        {/* 1. Foto + título / autor / género / valoración / estado */}
+        {/* 1. Foto + título / autor / género / valoración / estado / leído */}
         <div className="flex gap-4 mt-4">
           <div className="w-24 h-36 rounded-xl overflow-hidden bg-stone-100 border border-stone-200 shrink-0">
             <PortadaLibro
@@ -970,13 +1042,29 @@ export default function LibroModal({
                       {etiquetaEstado(estado)}
                     </span>
                   )}
+
+                  {usuarioActualId && (
+                    <button
+                      type="button"
+                      disabled={cambiandoLeido}
+                      onClick={handleToggleLeido}
+                      className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 transition cursor-pointer disabled:opacity-50 ${
+                        marcadoLeido
+                          ? 'bg-emerald-700 text-white'
+                          : 'bg-stone-100 text-stone-600 hover:bg-stone-200/80'
+                      }`}
+                    >
+                      <BookCheck className="w-3 h-3" />
+                      <span>{esEuskera ? 'Irakurrita' : 'Leído'}</span>
+                    </button>
+                  )}
                 </div>
               </>
             )}
           </div>
         </div>
 
-        {/* Controles al editar (foto, estado, visibilidad, premios, sinopsis y clubes) */}
+        {/* Controles al editar */}
         {esPropio && editando ? (
           <div className="mt-4 space-y-3 text-xs">
             <div className="bg-stone-50 border border-stone-200/90 rounded-2xl p-3 flex items-center justify-between gap-2 flex-wrap">
@@ -1136,7 +1224,7 @@ export default function LibroModal({
           </div>
         ) : (
           <>
-            {/* 2. Sinopsis (y premios si los hay) justo tras la foto/cabecera */}
+            {/* 2. Sinopsis */}
             <div className="mt-4 space-y-2.5 text-xs">
               {(premios || libro.premios) && (
                 <div className="bg-amber-50/80 border border-amber-200/80 rounded-2xl px-3 py-2.5 flex items-start gap-2">
@@ -1397,7 +1485,7 @@ export default function LibroModal({
               </div>
             )}
 
-            {/* 5. Dónde está compartido (minimalista, sin apariencia de botones) */}
+            {/* 5. Dónde está compartido */}
             {esPropio && (
               <div className="mt-3 bg-stone-50/80 border border-stone-200/75 rounded-2xl px-3.5 py-2.5 space-y-2 text-xs">
                 <div className="flex items-center justify-between gap-2">
