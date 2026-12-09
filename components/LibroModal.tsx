@@ -158,7 +158,6 @@ export default function LibroModal({
     }
   }, [previewPortadaLocal])
 
-
   const limpiarSeleccionPortada = useCallback(() => {
     setArchivoPortada(null)
     setPreviewPortadaLocal((prev) => {
@@ -177,6 +176,7 @@ export default function LibroModal({
     async (
       isbnTarget: string,
       userIdActual: string | null,
+      clubActivoId?: string | null,
       canceladoRef?: { current: boolean }
     ) => {
       if (!isbnTarget) return
@@ -191,8 +191,43 @@ export default function LibroModal({
         if (canceladoRef?.current) return
 
         const filas = (filasRaw || []) as ResenaFila[]
+
+        const clubIdsAConsultar = Array.from(
+          new Set(
+            [clubActivoId, ...filas.map((f) => f.club_id)].filter(
+              (id): id is string => Boolean(id)
+            )
+          )
+        )
+
+        const miembrosPorClub = new Map<string, Set<string>>()
+        if (clubIdsAConsultar.length > 0) {
+          const { data: miembrosData } = await supabase
+            .from('miembros_club')
+            .select('club_id, usuario_id')
+            .in('club_id', clubIdsAConsultar)
+
+          if (canceladoRef?.current) return
+          ;(miembrosData || []).forEach((m) => {
+            if (!m.club_id || !m.usuario_id) return
+            if (!miembrosPorClub.has(m.club_id)) {
+              miembrosPorClub.set(m.club_id, new Set())
+            }
+            miembrosPorClub.get(m.club_id)!.add(m.usuario_id)
+          })
+        }
+
         const autorIds = Array.from(
-          new Set(filas.map((f) => f.usuario_id).filter((id): id is string => Boolean(id)))
+          new Set(
+            filas
+              .filter((f) => {
+                if (f.usuario_id === userIdActual) return false
+                const clubRef = clubActivoId || f.club_id || null
+                return Boolean(clubRef && miembrosPorClub.get(clubRef)?.has(f.usuario_id))
+              })
+              .map((f) => f.usuario_id)
+              .filter((id): id is string => Boolean(id))
+          )
         )
 
         const mapaNombres = new Map<string, string>()
@@ -215,16 +250,29 @@ export default function LibroModal({
           })
         }
 
-        const enriquecidas: ResenaConAutor[] = filas.map((f) => ({
-          ...f,
-          puntuacion: Number(f.puntuacion) || 0,
-          autorNombre:
-            f.usuario_id === userIdActual
-              ? esEuskera
-                ? 'Zu'
-                : 'Tú'
-              : mapaNombres.get(f.usuario_id) || (esEuskera ? 'Kidea' : 'Lector/a'),
-        }))
+        const enriquecidas: ResenaConAutor[] = filas.map((f) => {
+          const esPropia = Boolean(userIdActual && f.usuario_id === userIdActual)
+          const clubRef = clubActivoId || f.club_id || null
+          const perteneceAlClub = Boolean(
+            clubRef && miembrosPorClub.get(clubRef)?.has(f.usuario_id)
+          )
+
+          let autorNombre: string
+          if (esPropia) {
+            autorNombre = esEuskera ? 'Zu' : 'Tú'
+          } else if (perteneceAlClub) {
+            autorNombre =
+              mapaNombres.get(f.usuario_id) || (esEuskera ? 'Kidea' : 'Lector/a')
+          } else {
+            autorNombre = esEuskera ? 'Exlibris-eko erabiltzailea' : 'Usuario Exlibris'
+          }
+
+          return {
+            ...f,
+            puntuacion: Number(f.puntuacion) || 0,
+            autorNombre,
+          }
+        })
 
         enriquecidas.sort((a, b) => {
           if (a.usuario_id === userIdActual) return -1
@@ -305,7 +353,7 @@ export default function LibroModal({
       const promesas: Promise<void>[] = []
 
       if (libro.isbn) {
-        promesas.push(cargarResenasLibro(libro.isbn, uid, canceladoRef))
+        promesas.push(cargarResenasLibro(libro.isbn, uid, libro.clubId, canceladoRef))
       }
 
       if (uid && libro.isbn) {
@@ -535,7 +583,7 @@ export default function LibroModal({
         if (error) throw error
       }
 
-      await cargarResenasLibro(libro.isbn, uid)
+      await cargarResenasLibro(libro.isbn, uid, libro.clubId)
       setMensajeFeedback({
         tipo: 'ok',
         texto: esEuskera
@@ -571,7 +619,7 @@ export default function LibroModal({
       setMiResenaId(null)
       setMiPuntuacion(5)
       setMiComentario('')
-      await cargarResenasLibro(libro.isbn, usuarioActualId)
+      await cargarResenasLibro(libro.isbn, usuarioActualId, libro.clubId)
       setMensajeFeedback({
         tipo: 'ok',
         texto: esEuskera ? 'Balorazioa ezabatu da.' : 'Valoración eliminada.',
