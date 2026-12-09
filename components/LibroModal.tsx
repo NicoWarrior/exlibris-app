@@ -148,6 +148,7 @@ export default function LibroModal({
   } | null>(null)
 
   const inputPortadaRef = useRef<HTMLInputElement | null>(null)
+  const inputGaleriaRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
     return () => {
@@ -157,8 +158,6 @@ export default function LibroModal({
     }
   }, [previewPortadaLocal])
 
-  const inputPortadaRef = useRef<HTMLInputElement | null>(null)
-  const inputGaleriaRef = useRef<HTMLInputElement | null>(null)
 
   const limpiarSeleccionPortada = useCallback(() => {
     setArchivoPortada(null)
