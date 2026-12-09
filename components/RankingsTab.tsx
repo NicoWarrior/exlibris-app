@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Award,
   Bookmark,
+  BookCheck,
   BookOpen,
   Check,
   Globe,
@@ -142,6 +143,7 @@ export default function RankingsTab({
   const [catalogo, setCatalogo] = useState<CatalogoItem[]>([])
   const [ejemplaresPorIsbn, setEjemplaresPorIsbn] = useState<Record<string, EjemplarClubInfo[]>>({})
   const [deseosIsbns, setDeseosIsbns] = useState<Set<string>>(new Set())
+  const [leidosIsbns, setLeidosIsbns] = useState<Set<string>>(new Set())
   const [guardandoDeseoIsbn, setGuardandoDeseoIsbn] = useState<string | null>(null)
 
   const txt = useMemo(
@@ -158,14 +160,14 @@ export default function RankingsTab({
       enClubes: esEuskera ? 'Zure klubetan' : 'En tus clubes',
       criterioDesc: {
         destacados: esEuskera
-          ? 'Irizpidea: zure klubetan libre dauden aleak, hautaketa editoriala eta literatura-sariak lehenesten dira.'
-          : 'Criterio: se priorizan ejemplares libres en tus clubes, selección editorial destacada y obras premiadas.',
+          ? 'Irizpidea: irakurri gabekoak lehenetsita, zure klubetan libre dauden aleak, hautaketa editoriala eta sariak.'
+          : 'Criterio: primero los no leídos; se priorizan ejemplares libres en tus clubes, selección destacada y premios.',
         novedades: esEuskera
-          ? 'Irizpidea: katalogora gehitutako azken liburuen arabera ordenatuta, berritik zaharrera.'
-          : 'Criterio: ordenado por fecha de incorporación al catálogo, de más reciente a más antiguo.',
+          ? 'Irizpidea: irakurri gabekoak lehenetsita, katalogora gehitutako azken liburuen arabera ordenatuta.'
+          : 'Criterio: primero los no leídos, ordenados por fecha de incorporación al catálogo de más reciente a más antiguo.',
         en_clubes: esEuskera
-          ? 'Irizpidea: zure klubetako kideek partekatutako liburuak bakarrik, libre daudenak lehenetsiz.'
-          : 'Criterio: solo libros compartidos en tus clubes, mostrando primero los disponibles para pedir.',
+          ? 'Irizpidea: irakurri gabekoak lehenetsita, zure klubetako ale partekatuak libre daudenak lehenetsiz.'
+          : 'Criterio: primero los no leídos, solo libros compartidos en tus clubes priorizando los disponibles.',
       },
       buscarPlaceholder: esEuskera
         ? 'Bilatu izenburua, egilea edo saria...'
@@ -176,6 +178,7 @@ export default function RankingsTab({
       enClubPlural: esEuskera ? 'klubetan' : 'en tus clubes',
       gordeDeseos: esEuskera ? 'Gorde zerrendan' : 'Me lo apunto',
       gordetaDeseos: esEuskera ? 'Gordeta' : 'Apuntado',
+      leidoBadge: esEuskera ? 'Irakurrita' : 'Leído',
       sinResultados: esEuskera
         ? 'Ez dago libururik iragazki horiekin.'
         : 'No hay libros que coincidan con estos filtros.',
@@ -226,13 +229,14 @@ export default function RankingsTab({
 
       setCatalogo(listaCatalogo)
 
-      // 2. Deseos actuales del usuario para marcar los ya guardados
-      const { data: deseosData } = await supabase
-        .from('lista_deseos')
-        .select('isbn')
-        .eq('usuario_id', userId)
+      // 2. Deseos y libros ya leídos del usuario
+      const [{ data: deseosData }, { data: leidosData }] = await Promise.all([
+        supabase.from('lista_deseos').select('isbn').eq('usuario_id', userId),
+        supabase.from('libros_leidos').select('isbn').eq('usuario_id', userId),
+      ])
 
       setDeseosIsbns(new Set((deseosData || []).map((d) => d.isbn).filter(Boolean)))
+      setLeidosIsbns(new Set((leidosData || []).map((l) => l.isbn).filter(Boolean)))
 
       // 3. Clubes del usuario y ejemplares compartidos en esos clubes via ejemplares_club
       const { data: membresiasUsuario } = await supabase
@@ -402,6 +406,10 @@ export default function RankingsTab({
     })
 
     const ordenados = [...filtradosPorAmbito].sort((a, b) => {
+      const leidoA = leidosIsbns.has(a.isbn) ? 1 : 0
+      const leidoB = leidosIsbns.has(b.isbn) ? 1 : 0
+      if (leidoA !== leidoB) return leidoA - leidoB
+
       if (criterio === 'novedades') {
         const fechaA = a.creado_en ? new Date(a.creado_en).getTime() : 0
         const fechaB = b.creado_en ? new Date(b.creado_en).getTime() : 0
@@ -420,9 +428,10 @@ export default function RankingsTab({
     return ordenados.map((libro, index) => ({
       ...libro,
       posicion: index + 1,
+      esLeido: leidosIsbns.has(libro.isbn),
       ejemplaresClub: ejemplaresPorIsbn[libro.isbn] || [],
     }))
-  }, [catalogo, ambito, criterio, busqueda, ejemplaresPorIsbn, esEuskera])
+  }, [catalogo, ambito, criterio, busqueda, ejemplaresPorIsbn, leidosIsbns, esEuskera])
 
   return (
     <div className="space-y-4">
@@ -577,7 +586,11 @@ export default function RankingsTab({
                     ejemplaresClub: libro.ejemplaresClub,
                   })
                 }
-                className="bg-white rounded-2xl border border-stone-200/90 p-3 flex items-center gap-3 hover:border-emerald-500 transition cursor-pointer"
+                className={`rounded-2xl border p-3 flex items-center gap-3 hover:border-emerald-500 transition cursor-pointer ${
+                  libro.esLeido
+                    ? 'bg-stone-50/90 border-stone-200/75 opacity-85'
+                    : 'bg-white border-stone-200/90'
+                }`}
               >
                 <div className="w-6 text-center font-bold text-xs text-stone-400 shrink-0">
                   #{libro.posicion}
@@ -598,6 +611,13 @@ export default function RankingsTab({
                   <p className="text-[11px] text-stone-500 truncate mt-0.5">{libro.autor}</p>
 
                   <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                    {libro.esLeido && (
+                      <span className="text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/70 px-2 py-0.5 rounded-full inline-flex items-center gap-1">
+                        <BookCheck className="w-2.5 h-2.5" />
+                        <span>{txt.leidoBadge}</span>
+                      </span>
+                    )}
+
                     {tieneEnClub && (
                       <span
                         className={`text-[10px] font-semibold px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${
