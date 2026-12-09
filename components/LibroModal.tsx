@@ -6,11 +6,11 @@ import {
   Bookmark,
   Check,
   Edit3,
-  Eye,
   ImagePlus,
   MessageSquarePlus,
   Save,
   Send,
+  Share2,
   Star,
   Trash2,
   Users,
@@ -165,7 +165,11 @@ export default function LibroModal({
   }, [])
 
   const cargarResenasLibro = useCallback(
-    async (isbnTarget: string, userIdActual: string | null, canceladoRef?: { current: boolean }) => {
+    async (
+      isbnTarget: string,
+      userIdActual: string | null,
+      canceladoRef?: { current: boolean }
+    ) => {
       if (!isbnTarget) return
       setCargandoResenas(true)
       try {
@@ -213,7 +217,6 @@ export default function LibroModal({
               : mapaNombres.get(f.usuario_id) || (esEuskera ? 'Kidea' : 'Lector/a'),
         }))
 
-        // Mostrar primero la del usuario actual si existe
         enriquecidas.sort((a, b) => {
           if (a.usuario_id === userIdActual) return -1
           if (b.usuario_id === userIdActual) return 1
@@ -402,6 +405,10 @@ export default function LibroModal({
           puntuacionesValidas.length
         ).toFixed(1)
       : null
+
+  const clubesCompartidosNombres = clubesUsuario
+    .filter((c) => clubesCompartidosIds.has(c.id))
+    .map((c) => c.nombre)
 
   const etiquetaEstado = (val: string) =>
     val === 'disponible'
@@ -865,12 +872,11 @@ export default function LibroModal({
         className="w-full max-w-lg max-h-[88vh] overflow-y-auto bg-white rounded-3xl p-5 sm:p-6 shadow-2xl border border-stone-200 text-stone-900"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3 pb-4 border-b border-stone-100">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[11px] font-mono text-stone-400 truncate">
-              ISBN {libro.isbn}
-            </span>
-          </div>
+        {/* Barra superior */}
+        <div className="flex items-start justify-between gap-3 pb-3.5 border-b border-stone-100">
+          <span className="text-[11px] font-mono text-stone-400 truncate">
+            ISBN {libro.isbn}
+          </span>
 
           <div className="flex items-center gap-1.5 shrink-0">
             {esPropio && !editando && (
@@ -894,7 +900,7 @@ export default function LibroModal({
           </div>
         </div>
 
-        {/* Cabecera: portada + título / autor / género */}
+        {/* 1. Foto + título / autor / género / valoración / estado */}
         <div className="flex gap-4 mt-4">
           <div className="w-24 h-36 rounded-xl overflow-hidden bg-stone-100 border border-stone-200 shrink-0">
             <PortadaLibro
@@ -970,366 +976,170 @@ export default function LibroModal({
           </div>
         </div>
 
-        {/* Subir / cambiar foto de portada al editar */}
-        {esPropio && editando && (
-          <div className="mt-3 bg-stone-50 border border-stone-200/90 rounded-2xl p-3 flex items-center justify-between gap-2 flex-wrap">
-            <input
-              ref={inputPortadaRef}
-              type="file"
-              accept="image/*"
-              capture="environment"
-              onChange={handleSeleccionarFotoPortada}
-              className="hidden"
-            />
+        {/* Controles al editar (foto, estado, visibilidad, premios, sinopsis y clubes) */}
+        {esPropio && editando ? (
+          <div className="mt-4 space-y-3 text-xs">
+            <div className="bg-stone-50 border border-stone-200/90 rounded-2xl p-3 flex items-center justify-between gap-2 flex-wrap">
+              <input
+                ref={inputPortadaRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={handleSeleccionarFotoPortada}
+                className="hidden"
+              />
 
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-stone-800">
-                {esEuskera ? 'Azalaren argazkia' : 'Foto de portada'}
-              </p>
-              <p className="text-[11px] text-stone-500 truncate">
-                {archivoPortada
-                  ? archivoPortada.name
-                  : esEuskera
-                  ? 'Atera argazkia edo hautatu irudia'
-                  : 'Haz foto o elige imagen'}
-              </p>
-            </div>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-stone-800">
+                  {esEuskera ? 'Azalaren argazkia' : 'Foto de portada'}
+                </p>
+                <p className="text-[11px] text-stone-500 truncate">
+                  {archivoPortada
+                    ? archivoPortada.name
+                    : esEuskera
+                    ? 'Atera argazkia edo hautatu irudia'
+                    : 'Haz foto o elige imagen'}
+                </p>
+              </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              {archivoPortada && (
+              <div className="flex items-center gap-1.5 shrink-0">
+                {archivoPortada && (
+                  <button
+                    type="button"
+                    onClick={limpiarSeleccionPortada}
+                    className="px-2.5 py-1.5 rounded-xl text-[11px] font-medium text-stone-600 hover:bg-stone-200/70 cursor-pointer"
+                  >
+                    {esEuskera ? 'Desegin' : 'Deshacer'}
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={limpiarSeleccionPortada}
-                  className="px-2.5 py-1.5 rounded-xl text-[11px] font-medium text-stone-600 hover:bg-stone-200/70 cursor-pointer"
+                  onClick={() => inputPortadaRef.current?.click()}
+                  className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  {esEuskera ? 'Desegin' : 'Deshacer'}
+                  <ImagePlus className="w-3.5 h-3.5 text-emerald-700" />
+                  <span>{esEuskera ? 'Argazkia' : 'Subir foto'}</span>
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => inputPortadaRef.current?.click()}
-                className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <ImagePlus className="w-3.5 h-3.5 text-emerald-700" />
-                <span>{esEuskera ? 'Argazkia' : 'Subir foto'}</span>
-              </button>
+              </div>
             </div>
-          </div>
-        )}
 
-        {/* Selector rápido de estado del ejemplar propio (fuera del modo edición) */}
-        {esPropio && !editando && (
-          <div className="mt-4 bg-stone-50 border border-stone-200/80 rounded-2xl p-3 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-stone-800">
-                {esEuskera ? 'Alearen egoera' : 'Estado del ejemplar'}
-              </span>
-              {cambiandoEstadoRapido && (
-                <span className="text-[10px] text-stone-400">
-                  {esEuskera ? 'Gordetzen...' : 'Actualizando...'}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-medium text-stone-700 mb-1">
+                  {esEuskera ? 'Egoera' : 'Estado'}
+                </label>
+                <select
+                  value={estado}
+                  onChange={(e) => setEstado(e.target.value)}
+                  className="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs bg-white"
+                >
+                  <option value="disponible">{t.estanteria.estadoDisponible}</option>
+                  <option value="prestado">{t.estanteria.estadoPrestado}</option>
+                  <option value="no_disponible">
+                    {t.estanteria.estadoNoDisponible}
+                  </option>
+                </select>
+              </div>
+
+              <div className="bg-stone-50 border border-stone-200/80 rounded-xl p-2.5 space-y-2">
+                <span className="block text-[11px] font-semibold text-stone-700">
+                  {esEuskera ? 'Ikusgarritasuna' : 'Visibilidad'}
                 </span>
-              )}
+
+                <label className="flex items-center gap-2 text-xs font-medium text-stone-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={visibleLocal}
+                    onChange={(e) => setVisibleLocal(e.target.checked)}
+                    className="rounded border-stone-300 text-emerald-700 focus:ring-emerald-600"
+                  />
+                  <span>{t.estanteria.badgeBarrio}</span>
+                </label>
+
+                <label className="flex items-center gap-2 text-xs font-medium text-stone-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={visibleAmigos}
+                    onChange={(e) => setVisibleAmigos(e.target.checked)}
+                    className="rounded border-stone-300 text-emerald-700 focus:ring-emerald-600"
+                  />
+                  <span>{esEuskera ? 'Lagunak' : 'Amigos'}</span>
+                </label>
+              </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-1.5">
-              {ESTADOS_EJEMPLAR.map((opcion) => {
-                const activo = estado === opcion
-                const claseActiva =
-                  opcion === 'disponible'
-                    ? 'bg-emerald-700 text-white border-emerald-700'
-                    : opcion === 'prestado'
-                    ? 'bg-blue-700 text-white border-blue-700'
-                    : 'bg-amber-600 text-white border-amber-600'
-
-                return (
-                  <button
-                    key={opcion}
-                    type="button"
-                    disabled={cambiandoEstadoRapido || guardando}
-                    onClick={() => handleCambioEstadoRapido(opcion)}
-                    className={`py-1.5 px-2 rounded-xl text-[11px] font-semibold border transition cursor-pointer disabled:opacity-60 truncate ${
-                      activo
-                        ? `${claseActiva} shadow-2xs`
-                        : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-100'
-                    }`}
-                  >
-                    {etiquetaEstado(opcion)}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Ejemplares disponibles o presentes en tus clubes (vista de lector) */}
-        {!esPropio && ejemplaresClub.length > 0 && (
-          <div className="mt-4 bg-emerald-50/70 border border-emerald-200/80 rounded-2xl p-3.5 space-y-2">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-900">
-              <Users className="w-3.5 h-3.5 text-emerald-700" />
-              <span>
-                {esEuskera ? 'Zure klubetako aleak' : 'Ejemplares en tus clubes'}
-              </span>
+            <div>
+              <label className="block font-medium text-stone-700 mb-1">
+                {esEuskera ? 'Sariak' : 'Premios'}
+              </label>
+              <input
+                type="text"
+                value={premios}
+                onChange={(e) => setPremios(e.target.value)}
+                className="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs"
+              />
             </div>
 
-            <div className="space-y-1.5">
-              {ejemplaresClub.map((ej) => {
-                const seleccionado = ej.id === (ejemplarActivoClub?.id || null)
-                const libre = ej.estado === 'disponible'
-                return (
-                  <button
-                    key={ej.id}
-                    type="button"
-                    onClick={() => setEjemplarSeleccionadoId(ej.id)}
-                    className={`w-full text-left px-3 py-2 rounded-xl border text-xs flex items-center justify-between gap-2 transition cursor-pointer ${
-                      seleccionado
-                        ? 'bg-white border-emerald-500 shadow-2xs'
-                        : 'bg-white/70 border-emerald-200/60 hover:bg-white'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p className="font-semibold text-stone-900 truncate">
-                        {ej.propietario_nombre ||
-                          (esEuskera ? 'Kidea' : 'Compañero/a')}
-                        {ej.club_nombre ? ` · ${ej.club_nombre}` : ''}
-                      </p>
-                    </div>
-                    <span
-                      className={`shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                        libre
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-amber-100 text-amber-800'
-                      }`}
-                    >
-                      {libre
-                        ? t.estanteria.estadoDisponible
-                        : t.estanteria.estadoPrestado}
-                    </span>
-                  </button>
-                )
-              })}
+            <div>
+              <label className="block font-medium text-stone-700 mb-1">
+                {esEuskera ? 'Sinopsia' : 'Sinopsis'}
+              </label>
+              <textarea
+                rows={4}
+                value={sinopsis}
+                onChange={(e) => setSinopsis(e.target.value)}
+                className="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs"
+              />
             </div>
-          </div>
-        )}
 
-        {/* Compartir ejemplar propio en clubes (vista de propietario) */}
-        {esPropio && (
-          <div className="mt-4 bg-stone-50 border border-stone-200/80 rounded-2xl p-3.5 space-y-2">
-            <div className="flex items-center justify-between gap-2">
+            <div className="bg-stone-50 border border-stone-200/80 rounded-2xl p-3 space-y-2">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-800">
                 <Users className="w-3.5 h-3.5 text-emerald-700" />
                 <span>
                   {esEuskera ? 'Partekatu nire klubetan' : 'Compartir en mis clubes'}
                 </span>
               </div>
-              {!editando && clubesUsuario.length > 0 && (
-                <span className="text-[10px] text-stone-500">
-                  {esEuskera
-                    ? 'Sakatu "Editatu" aldatzeko'
-                    : 'Pulsa "Editar" para cambiar'}
-                </span>
-              )}
-            </div>
 
-            {cargandoClubes ? (
-              <p className="text-[11px] text-stone-400">
-                {esEuskera ? 'Klubak kargatzen...' : 'Cargando clubes...'}
-              </p>
-            ) : clubesUsuario.length === 0 ? (
-              <p className="text-[11px] text-stone-500">
-                {esEuskera
-                  ? 'Oraindik ez zara inongo klubeko kide.'
-                  : 'Todavía no perteneces a ningún club.'}
-              </p>
-            ) : (
-              <div className="space-y-1.5">
-                {clubesUsuario.map((club) => {
-                  const activo = clubesCompartidosIds.has(club.id)
-                  return (
-                    <button
-                      key={club.id}
-                      type="button"
-                      disabled={!editando || guardando}
-                      onClick={() => toggleClubCompartido(club.id)}
-                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl border text-xs transition ${
-                        editando ? 'cursor-pointer' : 'cursor-default opacity-90'
-                      } ${
-                        activo
-                          ? 'bg-emerald-50/90 border-emerald-300 text-stone-900 font-medium'
-                          : 'bg-white border-stone-200 text-stone-600'
-                      }`}
-                    >
-                      <span className="truncate">{club.nombre}</span>
-                      <span
-                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
+              {cargandoClubes ? (
+                <p className="text-[11px] text-stone-400">
+                  {esEuskera ? 'Klubak kargatzen...' : 'Cargando clubes...'}
+                </p>
+              ) : clubesUsuario.length === 0 ? (
+                <p className="text-[11px] text-stone-500">
+                  {esEuskera
+                    ? 'Oraindik ez zara inongo klubeko kide.'
+                    : 'Todavía no perteneces a ningún club.'}
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {clubesUsuario.map((club) => {
+                    const activo = clubesCompartidosIds.has(club.id)
+                    return (
+                      <button
+                        key={club.id}
+                        type="button"
+                        disabled={guardando}
+                        onClick={() => toggleClubCompartido(club.id)}
+                        className={`px-2.5 py-1 rounded-full border text-[11px] font-medium transition cursor-pointer ${
                           activo
-                            ? 'bg-emerald-700 text-white'
-                            : 'bg-stone-100 text-stone-500'
+                            ? 'bg-emerald-700 border-emerald-700 text-white'
+                            : 'bg-white border-stone-200 text-stone-600 hover:bg-stone-100'
                         }`}
                       >
-                        {activo
-                          ? esEuskera
-                            ? 'Partekatuta'
-                            : 'Compartido'
-                          : esEuskera
-                          ? 'Ez'
-                          : 'No'}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Visibilidad en Barrio y Amigos en vista de lectura */}
-        {esPropio && !editando && (
-          <div className="mt-3 bg-stone-50 border border-stone-200/80 rounded-2xl p-3.5 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-800">
-                <Eye className="w-3.5 h-3.5 text-emerald-700" />
-                <span>
-                  {esEuskera ? 'Ikusgarritasuna' : 'Visibilidad'}
-                </span>
-              </div>
-              <span className="text-[10px] text-stone-500">
-                {esEuskera
-                  ? 'Sakatu "Editatu" aldatzeko'
-                  : 'Pulsa "Editar" para cambiar'}
-              </span>
-            </div>
-
-            <div className="space-y-1.5">
-              <div
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl border text-xs ${
-                  visibleLocal
-                    ? 'bg-emerald-50/90 border-emerald-300 text-stone-900 font-medium'
-                    : 'bg-white border-stone-200 text-stone-600'
-                }`}
-              >
-                <span className="truncate">{t.estanteria.badgeBarrio}</span>
-                <span
-                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
-                    visibleLocal
-                      ? 'bg-emerald-700 text-white'
-                      : 'bg-stone-100 text-stone-500'
-                  }`}
-                >
-                  {visibleLocal
-                    ? esEuskera
-                      ? 'Partekatuta'
-                      : 'Compartido'
-                    : esEuskera
-                    ? 'Ez'
-                    : 'No'}
-                </span>
-              </div>
-
-              <div
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl border text-xs ${
-                  visibleAmigos
-                    ? 'bg-emerald-50/90 border-emerald-300 text-stone-900 font-medium'
-                    : 'bg-white border-stone-200 text-stone-600'
-                }`}
-              >
-                <span className="truncate">{esEuskera ? 'Lagunak' : 'Amigos'}</span>
-                <span
-                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
-                    visibleAmigos
-                      ? 'bg-emerald-700 text-white'
-                      : 'bg-stone-100 text-stone-500'
-                  }`}
-                >
-                  {visibleAmigos
-                    ? esEuskera
-                      ? 'Partekatuta'
-                      : 'Compartido'
-                    : esEuskera
-                    ? 'Ez'
-                    : 'No'}
-                </span>
-              </div>
+                        {club.nombre}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
             </div>
           </div>
-        )}
-
-        {/* Estado, visibilidad (Barrio y Amigos), premios y sinopsis */}
-        <div className="mt-4 space-y-3 text-xs">
-          {editando ? (
-            <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                <div>
-                  <label className="block font-medium text-stone-700 mb-1">
-                    {esEuskera ? 'Egoera' : 'Estado'}
-                  </label>
-                  <select
-                    value={estado}
-                    onChange={(e) => setEstado(e.target.value)}
-                    className="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs bg-white"
-                  >
-                    <option value="disponible">{t.estanteria.estadoDisponible}</option>
-                    <option value="prestado">{t.estanteria.estadoPrestado}</option>
-                    <option value="no_disponible">
-                      {t.estanteria.estadoNoDisponible}
-                    </option>
-                  </select>
-                </div>
-
-                <div className="bg-stone-50 border border-stone-200/80 rounded-xl p-2.5 space-y-2">
-                  <span className="block text-[11px] font-semibold text-stone-700">
-                    {esEuskera ? 'Ikusgarritasuna' : 'Visibilidad'}
-                  </span>
-
-                  <label className="flex items-center gap-2 text-xs font-medium text-stone-700 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={visibleLocal}
-                      onChange={(e) => setVisibleLocal(e.target.checked)}
-                      className="rounded border-stone-300 text-emerald-700 focus:ring-emerald-600"
-                    />
-                    <span>{t.estanteria.badgeBarrio}</span>
-                  </label>
-
-                  <label className="flex items-center gap-2 text-xs font-medium text-stone-700 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={visibleAmigos}
-                      onChange={(e) => setVisibleAmigos(e.target.checked)}
-                      className="rounded border-stone-300 text-emerald-700 focus:ring-emerald-600"
-                    />
-                    <span>{esEuskera ? 'Lagunak' : 'Amigos'}</span>
-                  </label>
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-medium text-stone-700 mb-1">
-                  {esEuskera ? 'Sariak' : 'Premios'}
-                </label>
-                <input
-                  type="text"
-                  value={premios}
-                  onChange={(e) => setPremios(e.target.value)}
-                  className="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs"
-                />
-              </div>
-
-              <div>
-                <label className="block font-medium text-stone-700 mb-1">
-                  {esEuskera ? 'Sinopsia' : 'Sinopsis'}
-                </label>
-                <textarea
-                  rows={4}
-                  value={sinopsis}
-                  onChange={(e) => setSinopsis(e.target.value)}
-                  className="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs"
-                />
-              </div>
-            </>
-          ) : (
-            <>
+        ) : (
+          <>
+            {/* 2. Sinopsis (y premios si los hay) justo tras la foto/cabecera */}
+            <div className="mt-4 space-y-2.5 text-xs">
               {(premios || libro.premios) && (
-                <div className="bg-amber-50/80 border border-amber-200/80 rounded-2xl p-3 flex items-start gap-2">
+                <div className="bg-amber-50/80 border border-amber-200/80 rounded-2xl px-3 py-2.5 flex items-start gap-2">
                   <Award className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                   <p className="text-amber-950 leading-relaxed">
                     {premios || libro.premios}
@@ -1347,154 +1157,315 @@ export default function LibroModal({
                   </p>
                 </div>
               )}
-            </>
-          )}
-        </div>
+            </div>
 
-        {/* Valoraciones y comentarios de la comunidad (resenas_libro) */}
-        {!editando && (
-          <div className="mt-4 bg-stone-50 border border-stone-200/80 rounded-2xl p-3.5 space-y-3 text-xs">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 font-semibold text-stone-800">
-                <MessageSquarePlus className="w-3.5 h-3.5 text-emerald-700" />
-                <span>
-                  {esEuskera
-                    ? 'Komunitatearen balorazioak eta iruzkinak'
-                    : 'Valoraciones y comentarios'}
-                </span>
+            {/* 3. Valoraciones y comentarios */}
+            <div className="mt-3.5 bg-stone-50 border border-stone-200/80 rounded-2xl p-3.5 space-y-3 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 font-semibold text-stone-800">
+                  <MessageSquarePlus className="w-3.5 h-3.5 text-emerald-700" />
+                  <span>
+                    {esEuskera
+                      ? 'Balorazioak eta iruzkinak'
+                      : 'Valoraciones y comentarios'}
+                  </span>
+                </div>
+                {mediaPuntuacion && (
+                  <span className="text-[11px] font-semibold text-amber-800 inline-flex items-center gap-1">
+                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                    <span>{mediaPuntuacion} / 5</span>
+                  </span>
+                )}
               </div>
-              {mediaPuntuacion && (
-                <span className="text-[11px] font-semibold text-amber-800 inline-flex items-center gap-1">
-                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
-                  <span>{mediaPuntuacion} / 5</span>
-                </span>
+
+              {usuarioActualId && (
+                <form
+                  onSubmit={handleGuardarResena}
+                  className="bg-white border border-stone-200 rounded-xl p-2.5 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-stone-700">
+                      {miResenaId
+                        ? esEuskera
+                          ? 'Zure balorazioa'
+                          : 'Tu valoración'
+                        : esEuskera
+                        ? 'Baloratu eta iruzkina utzi'
+                        : 'Valora y deja un comentario'}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {[1, 2, 3, 4, 5].map((estrella) => (
+                        <button
+                          key={estrella}
+                          type="button"
+                          onClick={() => setMiPuntuacion(estrella)}
+                          aria-label={`${estrella} ${esEuskera ? 'izar' : 'estrellas'}`}
+                          className="p-0.5 cursor-pointer"
+                        >
+                          <Star
+                            className={`w-4 h-4 transition ${
+                              estrella <= miPuntuacion
+                                ? 'fill-amber-400 text-amber-500'
+                                : 'text-stone-300'
+                            }`}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <textarea
+                    rows={2}
+                    value={miComentario}
+                    onChange={(e) => setMiComentario(e.target.value)}
+                    placeholder={
+                      esEuskera
+                        ? 'Idatzi liburuari buruzko iruzkina (aukerakoa)...'
+                        : 'Escribe un comentario sobre el libro (opcional)...'
+                    }
+                    className="w-full px-3 py-1.5 border border-stone-200 rounded-lg text-xs text-stone-900 focus:outline-none focus:border-emerald-600 resize-none"
+                  />
+
+                  <div className="flex items-center justify-end gap-1.5">
+                    {miResenaId && (
+                      <button
+                        type="button"
+                        onClick={handleEliminarMiResena}
+                        disabled={guardandoResena}
+                        className="px-2.5 py-1 rounded-lg text-[11px] font-medium text-red-600 hover:bg-red-50 cursor-pointer disabled:opacity-50"
+                      >
+                        {esEuskera ? 'Ezabatu' : 'Borrar'}
+                      </button>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={guardandoResena}
+                      className="px-3 py-1 rounded-lg text-[11px] font-semibold bg-emerald-700 hover:bg-emerald-800 text-white cursor-pointer disabled:opacity-50"
+                    >
+                      {guardandoResena
+                        ? esEuskera
+                          ? 'Gordetzen...'
+                          : 'Guardando...'
+                        : miResenaId
+                        ? esEuskera
+                          ? 'Eguneratu'
+                          : 'Actualizar'
+                        : esEuskera
+                        ? 'Argitaratu'
+                        : 'Publicar'}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {cargandoResenas ? (
+                <p className="text-[11px] text-stone-400">
+                  {esEuskera ? 'Balorazioak kargatzen...' : 'Cargando valoraciones...'}
+                </p>
+              ) : resenas.length === 0 ? (
+                <p className="text-[11px] text-stone-500">
+                  {esEuskera
+                    ? 'Oraindik ez dago baloraziorik liburu honetan.'
+                    : 'Todavía no hay valoraciones para este libro.'}
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {resenas.map((r) => (
+                    <div
+                      key={r.id}
+                      className="bg-white border border-stone-200/80 rounded-xl p-2.5 space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-stone-800 text-[11px] truncate">
+                          {r.autorNombre}
+                        </span>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          {[1, 2, 3, 4, 5].map((n) => (
+                            <Star
+                              key={n}
+                              className={`w-3 h-3 ${
+                                n <= r.puntuacion
+                                  ? 'fill-amber-400 text-amber-500'
+                                  : 'text-stone-200'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                      {r.comentario && (
+                        <p className="text-stone-600 leading-relaxed whitespace-pre-line text-xs">
+                          {r.comentario}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
 
-            {usuarioActualId && (
-              <form
-                onSubmit={handleGuardarResena}
-                className="bg-white border border-stone-200 rounded-xl p-2.5 space-y-2"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium text-stone-700">
-                    {miResenaId
-                      ? esEuskera
-                        ? 'Zure balorazioa'
-                        : 'Tu valoración'
-                      : esEuskera
-                      ? 'Baloratu eta iruzkina utzi'
-                      : 'Valora y deja un comentario'}
+            {/* Ejemplares en tus clubes (vista de lector) */}
+            {!esPropio && ejemplaresClub.length > 0 && (
+              <div className="mt-3.5 bg-emerald-50/70 border border-emerald-200/80 rounded-2xl p-3.5 space-y-2">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-900">
+                  <Users className="w-3.5 h-3.5 text-emerald-700" />
+                  <span>
+                    {esEuskera ? 'Zure klubetako aleak' : 'Ejemplares en tus clubes'}
                   </span>
-                  <div className="flex items-center gap-1">
-                    {[1, 2, 3, 4, 5].map((estrella) => (
+                </div>
+
+                <div className="space-y-1.5">
+                  {ejemplaresClub.map((ej) => {
+                    const seleccionado = ej.id === (ejemplarActivoClub?.id || null)
+                    const libre = ej.estado === 'disponible'
+                    return (
                       <button
-                        key={estrella}
+                        key={ej.id}
                         type="button"
-                        onClick={() => setMiPuntuacion(estrella)}
-                        aria-label={`${estrella} ${esEuskera ? 'izar' : 'estrellas'}`}
-                        className="p-0.5 cursor-pointer"
+                        onClick={() => setEjemplarSeleccionadoId(ej.id)}
+                        className={`w-full text-left px-3 py-2 rounded-xl border text-xs flex items-center justify-between gap-2 transition cursor-pointer ${
+                          seleccionado
+                            ? 'bg-white border-emerald-500 shadow-2xs'
+                            : 'bg-white/70 border-emerald-200/60 hover:bg-white'
+                        }`}
                       >
-                        <Star
-                          className={`w-4 h-4 transition ${
-                            estrella <= miPuntuacion
-                              ? 'fill-amber-400 text-amber-500'
-                              : 'text-stone-300'
+                        <div className="min-w-0">
+                          <p className="font-semibold text-stone-900 truncate">
+                            {ej.propietario_nombre ||
+                              (esEuskera ? 'Kidea' : 'Compañero/a')}
+                            {ej.club_nombre ? ` · ${ej.club_nombre}` : ''}
+                          </p>
+                        </div>
+                        <span
+                          className={`shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                            libre
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-amber-100 text-amber-800'
                           }`}
-                        />
+                        >
+                          {libre
+                            ? t.estanteria.estadoDisponible
+                            : t.estanteria.estadoPrestado}
+                        </span>
                       </button>
-                    ))}
-                  </div>
+                    )
+                  })}
                 </div>
-
-                <textarea
-                  rows={2}
-                  value={miComentario}
-                  onChange={(e) => setMiComentario(e.target.value)}
-                  placeholder={
-                    esEuskera
-                      ? 'Idatzi liburuari buruzko iruzkina (aukerakoa)...'
-                      : 'Escribe un comentario sobre el libro (opcional)...'
-                  }
-                  className="w-full px-3 py-1.5 border border-stone-200 rounded-lg text-xs text-stone-900 focus:outline-none focus:border-emerald-600 resize-none"
-                />
-
-                <div className="flex items-center justify-end gap-1.5">
-                  {miResenaId && (
-                    <button
-                      type="button"
-                      onClick={handleEliminarMiResena}
-                      disabled={guardandoResena}
-                      className="px-2.5 py-1 rounded-lg text-[11px] font-medium text-red-600 hover:bg-red-50 cursor-pointer disabled:opacity-50"
-                    >
-                      {esEuskera ? 'Ezabatu' : 'Borrar'}
-                    </button>
-                  )}
-                  <button
-                    type="submit"
-                    disabled={guardandoResena}
-                    className="px-3 py-1 rounded-lg text-[11px] font-semibold bg-emerald-700 hover:bg-emerald-800 text-white cursor-pointer disabled:opacity-50"
-                  >
-                    {guardandoResena
-                      ? esEuskera
-                        ? 'Gordetzen...'
-                        : 'Guardando...'
-                      : miResenaId
-                      ? esEuskera
-                        ? 'Eguneratu'
-                        : 'Actualizar'
-                      : esEuskera
-                      ? 'Argitaratu'
-                      : 'Publicar'}
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {cargandoResenas ? (
-              <p className="text-[11px] text-stone-400">
-                {esEuskera ? 'Balorazioak kargatzen...' : 'Cargando valoraciones...'}
-              </p>
-            ) : resenas.length === 0 ? (
-              <p className="text-[11px] text-stone-500">
-                {esEuskera
-                  ? 'Oraindik ez dago baloraziorik liburu honetan.'
-                  : 'Todavía no hay valoraciones para este libro.'}
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {resenas.map((r) => (
-                  <div
-                    key={r.id}
-                    className="bg-white border border-stone-200/80 rounded-xl p-2.5 space-y-1"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-stone-800 text-[11px] truncate">
-                        {r.autorNombre}
-                      </span>
-                      <div className="flex items-center gap-0.5 shrink-0">
-                        {[1, 2, 3, 4, 5].map((n) => (
-                          <Star
-                            key={n}
-                            className={`w-3 h-3 ${
-                              n <= r.puntuacion
-                                ? 'fill-amber-400 text-amber-500'
-                                : 'text-stone-200'
-                            }`}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                    {r.comentario && (
-                      <p className="text-stone-600 leading-relaxed whitespace-pre-line text-xs">
-                        {r.comentario}
-                      </p>
-                    )}
-                  </div>
-                ))}
               </div>
             )}
-          </div>
+
+            {/* 4. Estado rápido del ejemplar propio */}
+            {esPropio && (
+              <div className="mt-3.5 bg-stone-50 border border-stone-200/80 rounded-2xl p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-stone-800">
+                    {esEuskera ? 'Alearen egoera' : 'Estado del ejemplar'}
+                  </span>
+                  {cambiandoEstadoRapido && (
+                    <span className="text-[10px] text-stone-400">
+                      {esEuskera ? 'Gordetzen...' : 'Actualizando...'}
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-3 gap-1.5">
+                  {ESTADOS_EJEMPLAR.map((opcion) => {
+                    const activo = estado === opcion
+                    const claseActiva =
+                      opcion === 'disponible'
+                        ? 'bg-emerald-700 text-white border-emerald-700'
+                        : opcion === 'prestado'
+                        ? 'bg-blue-700 text-white border-blue-700'
+                        : 'bg-amber-600 text-white border-amber-600'
+
+                    return (
+                      <button
+                        key={opcion}
+                        type="button"
+                        disabled={cambiandoEstadoRapido || guardando}
+                        onClick={() => handleCambioEstadoRapido(opcion)}
+                        className={`py-1.5 px-2 rounded-xl text-[11px] font-semibold border transition cursor-pointer disabled:opacity-60 truncate ${
+                          activo
+                            ? `${claseActiva} shadow-2xs`
+                            : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-100'
+                        }`}
+                      >
+                        {etiquetaEstado(opcion)}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* 5. Dónde está compartido (minimalista, sin apariencia de botones) */}
+            {esPropio && (
+              <div className="mt-3 bg-stone-50/80 border border-stone-200/75 rounded-2xl px-3.5 py-2.5 space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 font-semibold text-stone-700">
+                    <Share2 className="w-3.5 h-3.5 text-stone-500" />
+                    <span>
+                      {esEuskera ? 'Non dago partekatuta' : 'Compartido en'}
+                    </span>
+                  </div>
+                  <span className="text-[10px] text-stone-400">
+                    {esEuskera ? '"Editatu"-tik' : 'Desde "Editar"'}
+                  </span>
+                </div>
+
+                {cargandoClubes ? (
+                  <p className="text-[11px] text-stone-400">
+                    {esEuskera ? 'Kargatzen...' : 'Cargando...'}
+                  </p>
+                ) : (
+                  <div className="space-y-1.5">
+                    <div className="flex items-start gap-1.5 flex-wrap">
+                      <span className="text-[11px] text-stone-500 shrink-0 py-0.5">
+                        {esEuskera ? 'Klubak:' : 'Clubes:'}
+                      </span>
+                      {clubesCompartidosNombres.length > 0 ? (
+                        clubesCompartidosNombres.map((nombre) => (
+                          <span
+                            key={nombre}
+                            className="text-[11px] font-medium bg-emerald-50 text-emerald-800 border border-emerald-200/70 px-2 py-0.5 rounded-full"
+                          >
+                            {nombre}
+                          </span>
+                        ))
+                      ) : (
+                        <span className="text-[11px] text-stone-400 py-0.5">
+                          {esEuskera ? 'Inongo klubetan ez' : 'Ningún club'}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[11px] text-stone-500 shrink-0">
+                        {esEuskera ? 'Sarea:' : 'Red:'}
+                      </span>
+                      <span
+                        className={`text-[11px] px-2 py-0.5 rounded-full ${
+                          visibleLocal
+                            ? 'font-medium bg-emerald-50 text-emerald-800 border border-emerald-200/70'
+                            : 'text-stone-400 bg-stone-100/80'
+                        }`}
+                      >
+                        {t.estanteria.badgeBarrio}
+                      </span>
+                      <span
+                        className={`text-[11px] px-2 py-0.5 rounded-full ${
+                          visibleAmigos
+                            ? 'font-medium bg-emerald-50 text-emerald-800 border border-emerald-200/70'
+                            : 'text-stone-400 bg-stone-100/80'
+                        }`}
+                      >
+                        {esEuskera ? 'Lagunak' : 'Amigos'}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </>
         )}
 
         {mensajeFeedback && (
