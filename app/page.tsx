@@ -18,8 +18,6 @@ import PortadaLibro from '@/components/PortadaLibro'
 import InstalarAppBanner from '@/components/InstalarAppBanner'
 import TourGuia from '@/components/TourGuia'
 import CompartirEstanteriaModal from '@/components/CompartirEstanteriaModal'
-import ComparteTab, { SubTabComparte } from '@/components/ComparteTab'
-import PrestamosTab from '@/components/PrestamosTab'
 import ExplorarLocalTab from '@/components/ExplorarLocalTab'
 import {
   ArrowLeftRight,
@@ -46,7 +44,7 @@ import {
   Users,
   X,
   QrCode,
-  MapPin,
+
 } from 'lucide-react'
 
 const STORAGE_KEY_CLUB = 'exlibris_codigo_club_pendiente'
