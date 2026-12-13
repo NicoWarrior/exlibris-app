@@ -9,14 +9,12 @@ import {
   ExternalLink,
   Loader2,
   MapPin,
-  Megaphone,
   Plus,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
   Trash2,
   Users,
-  X,
 } from 'lucide-react'
 
 interface EventoLiterario {
@@ -55,7 +53,6 @@ function normalizarEnlaceSeguro(raw: string): string | null {
 
 export default function TablonEventosTab({
   codigoPostalUsuario,
-  onClose,
 }: TablonEventosTabProps) {
   const { t, idioma } = useIdioma()
   const evT = t.tablonEventosTab
@@ -254,44 +251,27 @@ export default function TablonEventosTab({
   }
 
   return (
-    <div className="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs space-y-4">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-bold text-stone-900 flex items-center gap-1.5">
-            <Megaphone className="w-4 h-4 text-amber-600" />
-            <span>{evT.titulo}</span>
-          </h3>
-          <p className="text-[11px] text-stone-500 mt-0.5">
-            {evT.subtitulo}
-          </p>
+    <div className="space-y-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-lg font-bold text-stone-900 truncate">{evT.titulo}</h1>
+          <p className="text-xs text-stone-500 mt-0.5">{evT.subtitulo}</p>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => setMostrandoForm((prev) => !prev)}
-            className="inline-flex items-center gap-1 px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-semibold cursor-pointer transition"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>{evT.publicarBoton}</span>
-          </button>
-
-          {onClose && (
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1.5 text-stone-400 hover:text-stone-700 rounded-full hover:bg-stone-100 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
-        </div>
+        <button
+          type="button"
+          onClick={() => setMostrandoForm((prev) => !prev)}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-semibold cursor-pointer transition shrink-0 shadow-2xs"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span>{evT.publicarBoton}</span>
+        </button>
       </div>
 
       {mostrandoForm && (
         <form
           onSubmit={publicarEvento}
-          className="bg-stone-50 border border-stone-200 rounded-2xl p-3.5 space-y-2.5"
+          className="bg-white border border-stone-200 rounded-2xl p-4 space-y-2.5 shadow-2xs"
         >
           <p className="text-xs font-bold text-stone-800">{evT.tituloFormNuevo}</p>
 
@@ -303,12 +283,12 @@ export default function TablonEventosTab({
               value={titulo}
               onChange={(e) => setTitulo(e.target.value)}
               placeholder={evT.placeholderTitulo}
-              className="px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs focus:outline-none focus:border-emerald-600"
+              className="px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-900 placeholder:text-stone-400 focus:bg-white focus:outline-none focus:border-emerald-600"
             />
             <select
               value={categoria}
               onChange={(e) => setCategoria(e.target.value as EventoLiterario['categoria'])}
-              className="px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs focus:outline-none focus:border-emerald-600"
+              className="px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-900 focus:bg-white focus:outline-none focus:border-emerald-600"
             >
               <option value="coloquio">{evT.opcionColoquio}</option>
               <option value="presentacion">{evT.opcionPresentacion}</option>
@@ -324,7 +304,7 @@ export default function TablonEventosTab({
             value={descripcion}
             onChange={(e) => setDescripcion(e.target.value)}
             placeholder={evT.placeholderDescripcion}
-            className="w-full px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs focus:outline-none focus:border-emerald-600 resize-none"
+            className="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-900 placeholder:text-stone-400 focus:bg-white focus:outline-none focus:border-emerald-600 resize-none"
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -334,7 +314,7 @@ export default function TablonEventosTab({
               value={lugar}
               onChange={(e) => setLugar(e.target.value)}
               placeholder={evT.placeholderLugar}
-              className="sm:col-span-2 px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs focus:outline-none focus:border-emerald-600"
+              className="sm:col-span-2 px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-900 placeholder:text-stone-400 focus:bg-white focus:outline-none focus:border-emerald-600"
             />
             <input
               type="text"
@@ -343,7 +323,7 @@ export default function TablonEventosTab({
               value={cpNuevo}
               onChange={(e) => setCpNuevo(e.target.value.replace(/\D/g, ''))}
               placeholder={evT.placeholderCpNuevo}
-              className="px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs focus:outline-none focus:border-emerald-600"
+              className="px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs font-mono text-stone-900 placeholder:text-stone-400 focus:bg-white focus:outline-none focus:border-emerald-600"
             />
           </div>
 
@@ -353,14 +333,14 @@ export default function TablonEventosTab({
               required
               value={fechaEvento}
               onChange={(e) => setFechaEvento(e.target.value)}
-              className="px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs text-stone-700 focus:outline-none focus:border-emerald-600"
+              className="px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-700 focus:bg-white focus:outline-none focus:border-emerald-600"
             />
             <input
               type="text"
               value={enlaceInfo}
               onChange={(e) => setEnlaceInfo(e.target.value)}
               placeholder={evT.placeholderEnlace}
-              className="px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs focus:outline-none focus:border-emerald-600"
+              className="px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-900 placeholder:text-stone-400 focus:bg-white focus:outline-none focus:border-emerald-600"
             />
           </div>
 
@@ -368,14 +348,14 @@ export default function TablonEventosTab({
             <button
               type="button"
               onClick={() => setMostrandoForm(false)}
-              className="px-3 py-1.5 bg-stone-200/70 text-stone-700 rounded-xl text-xs font-medium cursor-pointer"
+              className="px-3 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl text-xs font-medium cursor-pointer transition"
             >
               {evT.cancelar}
             </button>
             <button
               type="submit"
               disabled={guardando}
-              className="px-4 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-4 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition"
             >
               {guardando && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               <span>{guardando ? evT.publicando : evT.publicarAnuncio}</span>
@@ -384,52 +364,54 @@ export default function TablonEventosTab({
         </form>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <input
-            type="text"
-            maxLength={5}
-            value={cpFiltro}
-            onChange={(e) => {
-              const valor = e.target.value.replace(/\D/g, '')
-              setCpFiltro(valor)
-              if (valor.length >= 4) {
-                setVerTodosCp(false)
-              } else {
-                setVerTodosCp(true)
-              }
-            }}
-            placeholder={evT.cpFiltroPlaceholder}
-            className="w-20 px-2.5 py-1.5 bg-stone-50 border border-stone-200 rounded-xl text-xs font-mono text-stone-800 focus:outline-none focus:border-emerald-600"
-          />
+      <div className="bg-white border border-stone-200 rounded-2xl p-3 space-y-2.5 shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <input
+              type="text"
+              maxLength={5}
+              value={cpFiltro}
+              onChange={(e) => {
+                const valor = e.target.value.replace(/\D/g, '')
+                setCpFiltro(valor)
+                if (valor.length >= 4) {
+                  setVerTodosCp(false)
+                } else {
+                  setVerTodosCp(true)
+                }
+              }}
+              placeholder={evT.cpFiltroPlaceholder}
+              className="w-20 px-2.5 py-1.5 bg-stone-50 border border-stone-200 rounded-xl text-xs font-mono text-stone-800 placeholder:text-stone-400 focus:bg-white focus:outline-none focus:border-emerald-600"
+            />
 
-          <div className="inline-flex bg-stone-100 p-0.5 rounded-xl border border-stone-200/80 text-xs font-medium">
-            <button
-              type="button"
-              onClick={() => setVerTodosCp(false)}
-              className={`px-2.5 py-1 rounded-lg cursor-pointer transition ${
-                !verTodosCp
-                  ? 'bg-white text-stone-900 shadow-2xs font-semibold'
-                  : 'text-stone-500 hover:text-stone-800'
-              }`}
-            >
-              {evT.miBarrio}
-            </button>
-            <button
-              type="button"
-              onClick={() => setVerTodosCp(true)}
-              className={`px-2.5 py-1 rounded-lg cursor-pointer transition ${
-                verTodosCp
-                  ? 'bg-stone-800 text-white shadow-2xs font-semibold'
-                  : 'text-stone-500 hover:text-stone-800'
-              }`}
-            >
-              {evT.todaLaCiudad}
-            </button>
+            <div className="inline-flex bg-stone-100 p-0.5 rounded-xl border border-stone-200/80 text-xs font-medium">
+              <button
+                type="button"
+                onClick={() => setVerTodosCp(false)}
+                className={`px-2.5 py-1 rounded-lg cursor-pointer transition ${
+                  !verTodosCp
+                    ? 'bg-white text-stone-900 shadow-2xs font-semibold'
+                    : 'text-stone-500 hover:text-stone-800'
+                }`}
+              >
+                {evT.miBarrio}
+              </button>
+              <button
+                type="button"
+                onClick={() => setVerTodosCp(true)}
+                className={`px-2.5 py-1 rounded-lg cursor-pointer transition ${
+                  verTodosCp
+                    ? 'bg-stone-800 text-white shadow-2xs font-semibold'
+                    : 'text-stone-500 hover:text-stone-800'
+                }`}
+              >
+                {evT.todaLaCiudad}
+              </button>
+            </div>
           </div>
         </div>
 
-        <div className="flex gap-1 overflow-x-auto pb-0.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
           {[
             { id: 'todas', label: evT.filtroTodas },
             { id: 'coloquio', label: evT.filtroColoquios },
@@ -441,10 +423,10 @@ export default function TablonEventosTab({
               key={cat.id}
               type="button"
               onClick={() => setCategoriaFiltro(cat.id)}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap border cursor-pointer transition ${
+              className={`px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap cursor-pointer transition ${
                 categoriaFiltro === cat.id
-                  ? 'bg-emerald-700 text-white border-emerald-700'
-                  : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-50'
+                  ? 'bg-emerald-700 text-white shadow-2xs'
+                  : 'bg-stone-100 text-stone-600 hover:bg-stone-200/80'
               }`}
             >
               {cat.label}
@@ -454,9 +436,9 @@ export default function TablonEventosTab({
       </div>
 
       {cargando ? (
-        <div className="py-6 text-center text-xs text-stone-400">{evT.cargandoAgenda}</div>
+        <div className="py-10 text-center text-xs text-stone-400">{evT.cargandoAgenda}</div>
       ) : eventos.length === 0 ? (
-        <div className="bg-stone-50 border border-dashed border-stone-200 rounded-2xl p-6 text-center space-y-2.5">
+        <div className="bg-white border border-dashed border-stone-300 rounded-2xl p-8 text-center space-y-2.5">
           <p className="text-xs font-semibold text-stone-700">
             {!verTodosCp && cpFiltro
               ? `${evT.sinEventosEnCpPre}${cpFiltro}${evT.sinEventosEnCpPost}`
@@ -471,24 +453,22 @@ export default function TablonEventosTab({
               {evT.verEventosTodaCiudad}
             </button>
           ) : (
-            <p className="text-[11px] text-stone-400">
-              {evT.animarPrimerEvento}
-            </p>
+            <p className="text-[11px] text-stone-400">{evT.animarPrimerEvento}</p>
           )}
         </div>
       ) : (
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           {eventos.map((ev) => {
             const catMeta = categorias[ev.categoria] || categorias.coloquio
             const esMio = !ev.es_oficial && ev.creado_por === currentUserId
 
             return (
-              <div
+              <article
                 key={ev.id}
-                className="bg-stone-50/80 border border-stone-200/90 rounded-2xl p-3.5 space-y-2"
+                className="bg-white border border-stone-200 rounded-2xl p-4 shadow-2xs space-y-2.5"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div className="space-y-1">
+                  <div className="space-y-1.5 min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span
                         className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ${catMeta.bg} ${catMeta.text}`}
@@ -505,15 +485,15 @@ export default function TablonEventosTab({
                         {catMeta.label}
                       </span>
 
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-stone-700 bg-white border border-stone-200 px-2 py-0.5 rounded-full">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-stone-700 bg-stone-100 px-2 py-0.5 rounded-full">
                         <Calendar className="w-3 h-3 text-emerald-700" />
                         {formatearFecha(ev.fecha_evento)}
                       </span>
                     </div>
 
-                    <h4 className="text-xs sm:text-sm font-bold text-stone-900 leading-snug">
+                    <h2 className="text-sm font-bold text-stone-900 leading-snug">
                       {ev.titulo}
-                    </h4>
+                    </h2>
                   </div>
 
                   {esMio && (
@@ -528,15 +508,19 @@ export default function TablonEventosTab({
                   )}
                 </div>
 
-                <p className="text-xs text-stone-600 leading-relaxed">{ev.descripcion}</p>
+                <p className="text-xs text-stone-600 leading-relaxed line-clamp-3">
+                  {ev.descripcion}
+                </p>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-stone-500">
-                  <span className="inline-flex items-center gap-1 font-medium text-stone-700">
+                <div className="pt-2 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-500">
+                  <span className="inline-flex items-center gap-1 font-medium text-stone-700 min-w-0">
                     <MapPin className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                    {ev.lugar} · {evT.cpPrefijo} {ev.codigo_postal}
+                    <span className="truncate">
+                      {ev.lugar} · {evT.cpPrefijo} {ev.codigo_postal}
+                    </span>
                   </span>
 
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 shrink-0">
                     {ev.es_oficial ? (
                       <span className="inline-flex items-center gap-1 font-semibold text-emerald-800">
                         <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
@@ -561,7 +545,7 @@ export default function TablonEventosTab({
                     )}
                   </div>
                 </div>
-              </div>
+              </article>
             )
           })}
         </div>
