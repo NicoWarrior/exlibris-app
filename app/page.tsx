@@ -5,7 +5,6 @@ import { createClient } from '@/utils/supabase/client'
 import ClubesTab from '@/components/ClubesTab'
 import AmigosTab from '@/components/AmigosTab'
 import { BookOpen, Heart, Repeat, Users, Library } from 'lucide-react'
-import EstanteriaTab from '@/components/EstanteriaTab'
 
 const STORAGE_KEY_CLUB = 'exlibris_codigo_club_pendiente'
 const STORAGE_KEY_AMIGO = 'exlibris_codigo_amigo_pendiente'
@@ -22,7 +21,6 @@ export default function HomePage() {
   const [codigoClubUrl, setCodigoClubUrl] = useState<string | null>(null)
   const [codigoAmigoUrl, setCodigoAmigoUrl] = useState<string | null>(null)
 
-  // 1. Capturar ?unirse= y ?amigo= de la URL y persistir en sessionStorage
   useEffect(() => {
     if (typeof window === 'undefined') return
 
@@ -62,7 +60,6 @@ export default function HomePage() {
     }
   }, [])
 
-  // 2. Obtener sesión de Supabase y escuchar cambios de auth
   useEffect(() => {
     let activo = true
 
@@ -92,7 +89,6 @@ export default function HomePage() {
     }
   }, [supabase])
 
-  // 3. Rehidratar códigos pendientes en cuanto exista userId
   useEffect(() => {
     if (!userId || typeof window === 'undefined') return
 
@@ -145,48 +141,44 @@ export default function HomePage() {
 
   return (
     <div className="min-h-dvh bg-[#FAF8F5] text-stone-900 flex flex-col">
-  {/* Contenido principal con margen inferior suficiente para la barra fija + safe area */}
-  <main className="flex-1 w-full max-w-4xl mx-auto px-4 pt-4 [padding-bottom:calc(env(safe-area-inset-bottom)+6rem)]">
-    {tabActiva === 'clubes' && (
-      <ClubesTab
-        userId={userId}
-        codigoClubUrl={codigoClubUrl}
-        onConsumirCodigoUrl={consumirCodigoClub}
-        onSolicitado={() => setTabActiva('prestamos')}
-      />
-    )}
+      <main className="flex-1 w-full max-w-4xl mx-auto px-4 pt-4 [padding-bottom:calc(env(safe-area-inset-bottom)+6rem)]">
+        {tabActiva === 'clubes' && (
+          <ClubesTab
+            userId={userId}
+            codigoClubUrl={codigoClubUrl}
+            onConsumirCodigoUrl={consumirCodigoClub}
+            onSolicitado={() => setTabActiva('prestamos')}
+          />
+        )}
 
-    {tabActiva === 'amigos' && (
-      <AmigosTab
-        userId={userId}
-        codigoAmigoUrl={codigoAmigoUrl}
-        onConsumirCodigoUrl={consumirCodigoAmigo}
-        onSolicitado={() => setTabActiva('prestamos')}
-      />
-    )}
+        {tabActiva === 'amigos' && (
+          <AmigosTab
+            userId={userId}
+            codigoAmigoUrl={codigoAmigoUrl}
+            onConsumirCodigoUrl={consumirCodigoAmigo}
+            onSolicitado={() => setTabActiva('prestamos')}
+          />
+        )}
 
-    {tabActiva === 'estanteria' && (
-  <EstanteriaTab
-    userId={userId}
-    onIrAClubes={() => setTabActiva('clubes')}
-    onIrAPrestamos={() => setTabActiva('prestamos')}
-  />
-)}
+        {tabActiva === 'estanteria' && (
+          <div className="bg-white border border-stone-200 rounded-2xl p-6 text-xs text-stone-600">
+            Estantería personal — pega aquí tu `app/page.tsx` original para restaurar la vista de tu estantería.
+          </div>
+        )}
 
-    {tabActiva === 'prestamos' && (
-      <div className="bg-white border border-stone-200 rounded-2xl p-6 text-xs text-stone-600">
-        Préstamos (conecta aquí tu componente de préstamos).
-      </div>
-    )}
+        {tabActiva === 'prestamos' && (
+          <div className="bg-white border border-stone-200 rounded-2xl p-6 text-xs text-stone-600">
+            Préstamos — pega aquí tu `app/page.tsx` original para restaurar la vista de préstamos.
+          </div>
+        )}
 
-    {tabActiva === 'deseos' && (
-      <div className="bg-white border border-stone-200 rounded-2xl p-6 text-xs text-stone-600">
-        Lista de deseos (conecta aquí tu componente de deseos).
-      </div>
-    )}
-  </main>
+        {tabActiva === 'deseos' && (
+          <div className="bg-white border border-stone-200 rounded-2xl p-6 text-xs text-stone-600">
+            Lista de deseos — pega aquí tu `app/page.tsx` original para restaurar la vista de deseos.
+          </div>
+        )}
+      </main>
 
-      {/* Barra inferior fija con soporte de safe-area en iOS */}
       <nav
         aria-label="Navegación principal"
         className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-stone-200 [padding-bottom:env(safe-area-inset-bottom)]"
