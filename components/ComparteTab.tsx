@@ -128,8 +128,8 @@ export default function ComparteTab({
         {subTab === 'clubes' && (
           <ClubesTab
             userId={userId}
-            codigoInvitacionUrl={codigoClubPendiente}
-            onConsumirCodigoUrl={() => onConsumirCodigoClub?.()}
+            codigoClubUrl={codigoClubPendiente}
+            onConsumirCodigoUrl={onConsumirCodigoClub}
             onSolicitado={onSolicitado}
           />
         )}
@@ -138,7 +138,7 @@ export default function ComparteTab({
           <AmigosTab
             userId={userId}
             codigoAmigoUrl={codigoAmigoPendiente}
-            onConsumirCodigoUrl={() => onConsumirCodigoAmigo?.()}
+            onConsumirCodigoUrl={onConsumirCodigoAmigo}
             onSolicitado={onSolicitado}
           />
         )}

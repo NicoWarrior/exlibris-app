@@ -47,7 +47,7 @@ interface EjemplarClub {
   id: string
   isbn: string
   estado: string
-  propietario_id: string
+  propietario_id: string | null
   propietario_nombre: string
   resenas_count: number
   media_estrellas: string | null
@@ -62,17 +62,16 @@ interface EjemplarClub {
   }
 }
 
-
 interface ClubesTabProps {
   userId: string
-  codigoInvitacionUrl?: string | null
+  codigoClubUrl?: string | null
   onConsumirCodigoUrl?: () => void
   onSolicitado: () => void
 }
 
 export default function ClubesTab({
   userId,
-  codigoInvitacionUrl,
+  codigoClubUrl,
   onConsumirCodigoUrl,
   onSolicitado,
 }: ClubesTabProps) {
@@ -112,13 +111,13 @@ export default function ClubesTab({
   const [deseosIsbns, setDeseosIsbns] = useState<Set<string>>(new Set())
   const [guardandoDeseoId, setGuardandoDeseoId] = useState<string | null>(null)
 
- useEffect(() => {
-    if (!codigoInvitacionUrl || cargandoClubes) return
-    const codigoLimpio = codigoInvitacionUrl.trim().toUpperCase()
+  useEffect(() => {
+    if (!codigoClubUrl || cargandoClubes) return
+    const codigoLimpio = codigoClubUrl.trim().toUpperCase()
     setCodigoUnirse(codigoLimpio)
     setModalInvitacionAbierto(true)
     onConsumirCodigoUrl?.()
-  }, [codigoInvitacionUrl, cargandoClubes, onConsumirCodigoUrl])
+  }, [codigoClubUrl, cargandoClubes, onConsumirCodigoUrl])
 
   const cargarMisDeseos = useCallback(async () => {
     const { data } = await supabase
@@ -187,12 +186,18 @@ export default function ClubesTab({
           rol: m.rol,
           nombre: esYo
             ? c.tuNombreDefecto
-            : perfil?.nombre || perfil?.nombre_usuario || `${c.miembroPrefijo}${m.usuario_id.slice(0, 4)}`,
+            : perfil?.nombre ||
+              perfil?.nombre_usuario ||
+              `${c.miembroPrefijo}${m.usuario_id.slice(0, 4)}`,
         }
       })
 
       lista.sort((a, b) =>
-        a.usuario_id === userId ? -1 : b.usuario_id === userId ? 1 : a.nombre.localeCompare(b.nombre, idioma)
+        a.usuario_id === userId
+          ? -1
+          : b.usuario_id === userId
+            ? 1
+            : a.nombre.localeCompare(b.nombre, idioma)
       )
       setMiembrosClub(lista)
     },
@@ -230,25 +235,32 @@ export default function ClubesTab({
         return
       }
 
-      const ownerIds = Array.from(new Set(ejemplaresData.map((e) => e.propietario_id)))
+      const ownerIds = Array.from(
+        new Set(
+          ejemplaresData
+            .map((e) => e.propietario_id)
+            .filter((id): id is string => Boolean(id))
+        )
+      )
       const isbns = Array.from(new Set(ejemplaresData.map((e) => e.isbn)))
 
       const [{ data: perfilesData }, { data: catalogoData }, { data: resenasData }] =
         await Promise.all([
-          supabase.from('perfiles').select('id, nombre, nombre_usuario').in('id', ownerIds),
+          ownerIds.length > 0
+            ? supabase.from('perfiles').select('id, nombre, nombre_usuario').in('id', ownerIds)
+            : Promise.resolve({ data: [] }),
           supabase
             .from('libros_catalogo')
             .select('isbn, titulo, autor, portada_url, genero, sinopsis, premios')
             .in('isbn', isbns),
-          supabase
-            .from('resenas_libro')
-            .select('isbn, puntuacion')
-            .in('isbn', isbns),
+          supabase.from('resenas_libro').select('isbn, puntuacion').in('isbn', isbns),
         ])
 
       const combinados: EjemplarClub[] = ejemplaresData.map((ej) => {
-        const perfil = perfilesData?.find((p) => p.id === ej.propietario_id)
-        const esMio = ej.propietario_id === userId
+        const perfil = ej.propietario_id
+          ? perfilesData?.find((p) => p.id === ej.propietario_id)
+          : undefined
+        const esMio = Boolean(ej.propietario_id && ej.propietario_id === userId)
         const resenasLibro = resenasData?.filter((r) => r.isbn === ej.isbn) || []
         const media =
           resenasLibro.length > 0
@@ -257,14 +269,20 @@ export default function ClubesTab({
               ).toFixed(1)
             : null
 
+        const nombrePropietario = esMio
+          ? c.tuNombreDefecto
+          : perfil?.nombre ||
+            perfil?.nombre_usuario ||
+            (ej.propietario_id
+              ? `${c.miembroPrefijo}${ej.propietario_id.slice(0, 4)}`
+              : 'Usuario dado de baja')
+
         return {
           id: ej.id,
           isbn: ej.isbn,
           estado: ej.estado,
           propietario_id: ej.propietario_id,
-          propietario_nombre: esMio
-            ? c.tuNombreDefecto
-            : perfil?.nombre || perfil?.nombre_usuario || `${c.miembroPrefijo}${ej.propietario_id.slice(0, 4)}`,
+          propietario_nombre: nombrePropietario,
           resenas_count: resenasLibro.length,
           media_estrellas: media,
           libros_catalogo: catalogoData?.find((cat) => cat.isbn === ej.isbn) || {
@@ -419,7 +437,7 @@ export default function ClubesTab({
     setClubActivo(nuevoClub)
   }
 
-const ejecutarUnionAClub = async (codigoRaw: string) => {
+  const ejecutarUnionAClub = async (codigoRaw: string) => {
     const cleanCode = codigoRaw.trim().toUpperCase()
     if (!cleanCode || procesando) return
     setProcesando(true)
@@ -450,10 +468,10 @@ const ejecutarUnionAClub = async (codigoRaw: string) => {
     }
   }
 
-const unirseAClub = async (e: React.FormEvent) => {
-  e.preventDefault()
-  await ejecutarUnionAClub(codigoUnirse)
-}
+  const unirseAClub = async (e: React.FormEvent) => {
+    e.preventDefault()
+    await ejecutarUnionAClub(codigoUnirse)
+  }
 
   const toggleDeseo = async (ejemplar: EjemplarClub) => {
     if (guardandoDeseoId) return
@@ -502,6 +520,7 @@ const unirseAClub = async (e: React.FormEvent) => {
   const solicitarPrestamo = async (ejemplar: EjemplarClub) => {
     if (
       !clubActivo ||
+      !ejemplar.propietario_id ||
       ejemplar.propietario_id === userId ||
       ejemplar.estado !== 'disponible' ||
       solicitandoId
@@ -584,16 +603,16 @@ const unirseAClub = async (e: React.FormEvent) => {
   }
 
   const generarDatosInvitacion = () => {
-  if (!clubActivo) return { url: '', texto: '', asunto: '' }
-  const origin =
-    typeof window !== 'undefined' ? window.location.origin : 'https://www.exlibrislectura.com'
-  const baseUrl =
-    process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/$/, '') || origin
-  const url = `${baseUrl}/?unirse=${clubActivo.codigo_invitacion}`
-  const asunto = `${c.invitacionAsuntoPre}${clubActivo.nombre}${c.invitacionAsuntoPost}`
-  const texto = `${c.invitacionSaludoPre}${clubActivo.nombre}${c.invitacionSaludoPost} ${clubActivo.codigo_invitacion}\n${c.invitacionEntraAqui} ${url}`
-  return { url, texto, asunto }
-}
+    if (!clubActivo) return { url: '', texto: '', asunto: '' }
+    const origin =
+      typeof window !== 'undefined' ? window.location.origin : 'https://www.exlibrislectura.com'
+    const baseUrl =
+      process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/$/, '') || origin
+    const url = `${baseUrl}/?unirse=${clubActivo.codigo_invitacion}`
+    const asunto = `${c.invitacionAsuntoPre}${clubActivo.nombre}${c.invitacionAsuntoPost}`
+    const texto = `${c.invitacionSaludoPre}${clubActivo.nombre}${c.invitacionSaludoPost} ${clubActivo.codigo_invitacion}\n${c.invitacionEntraAqui} ${url}`
+    return { url, texto, asunto }
+  }
 
   const compartirClubNativo = async () => {
     if (!clubActivo) return
@@ -627,11 +646,11 @@ const unirseAClub = async (e: React.FormEvent) => {
   }
 
   const abrirDetalleClub = (item: EjemplarClub) => {
-    const esMio = item.propietario_id === userId
+    const esMio = Boolean(item.propietario_id && item.propietario_id === userId)
     setLibroSeleccionado({
       ejemplarId: item.id,
       estado: item.estado,
-      propietarioId: item.propietario_id,
+      propietarioId: item.propietario_id ?? '',
       propietarioNombre: item.propietario_nombre,
       esPropio: esMio,
       isbn: item.libros_catalogo.isbn,
@@ -792,12 +811,8 @@ const unirseAClub = async (e: React.FormEvent) => {
               <Users className="w-3.5 h-3.5" />
               <span>{c.sinClubesBadge}</span>
             </span>
-            <h2 className="font-bold text-stone-900 text-base">
-              {c.sinClubesTitulo}
-            </h2>
-            <p className="text-xs text-stone-500 leading-relaxed">
-              {c.sinClubesDesc}
-            </p>
+            <h2 className="font-bold text-stone-900 text-base">{c.sinClubesTitulo}</h2>
+            <p className="text-xs text-stone-500 leading-relaxed">{c.sinClubesDesc}</p>
           </div>
 
           <div className="grid grid-cols-3 gap-2.5 sm:gap-3 max-w-md mx-auto select-none pointer-events-none">
@@ -1207,7 +1222,7 @@ const unirseAClub = async (e: React.FormEvent) => {
           ) : vistaClub === 'grid' ? (
             <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2.5 sm:gap-3">
               {librosFiltrados.map((item) => {
-                const esMio = item.propietario_id === userId
+                const esMio = Boolean(item.propietario_id && item.propietario_id === userId)
                 return (
                   <div
                     key={item.id}
@@ -1274,7 +1289,7 @@ const unirseAClub = async (e: React.FormEvent) => {
 
                       {!esMio && (
                         <div className="flex items-center gap-1 pt-0.5">
-                          {item.estado === 'disponible' ? (
+                          {item.estado === 'disponible' && item.propietario_id ? (
                             <button
                               type="button"
                               onClick={(e) => {
@@ -1289,7 +1304,7 @@ const unirseAClub = async (e: React.FormEvent) => {
                             </button>
                           ) : (
                             <span className="flex-1 text-[10px] text-stone-400 truncate">
-                              {c.enPrestamo}
+                              {item.estado === 'prestado' ? c.enPrestamo : c.estadoNoDispCorto}
                             </span>
                           )}
 
@@ -1327,7 +1342,7 @@ const unirseAClub = async (e: React.FormEvent) => {
           ) : (
             <div className="space-y-2">
               {librosFiltrados.map((item) => {
-                const esMio = item.propietario_id === userId
+                const esMio = Boolean(item.propietario_id && item.propietario_id === userId)
                 return (
                   <div
                     key={item.id}
@@ -1352,15 +1367,15 @@ const unirseAClub = async (e: React.FormEvent) => {
                             item.estado === 'disponible'
                               ? 'bg-emerald-100 text-emerald-800'
                               : item.estado === 'prestado'
-                              ? 'bg-blue-100 text-blue-800'
-                              : 'bg-amber-100 text-amber-800'
+                                ? 'bg-blue-100 text-blue-800'
+                                : 'bg-amber-100 text-amber-800'
                           }`}
                         >
                           {item.estado === 'disponible'
                             ? c.estadoDisponible
                             : item.estado === 'prestado'
-                            ? c.estadoPrestado
-                            : c.estadoNoDisponible}
+                              ? c.estadoPrestado
+                              : c.estadoNoDisponible}
                         </span>
                       </div>
 
@@ -1389,7 +1404,7 @@ const unirseAClub = async (e: React.FormEvent) => {
 
                         {!esMio ? (
                           <div className="flex items-center gap-1.5 shrink-0">
-                            {item.estado === 'disponible' && (
+                            {item.estado === 'disponible' && item.propietario_id && (
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -1492,7 +1507,7 @@ const unirseAClub = async (e: React.FormEvent) => {
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 shrink-0">
-                  <Users className="w-4 h-4"/>
+                  <Users className="w-4 h-4" />
                 </div>
                 <div>
                   <h2 className="text-sm font-bold text-stone-900">
@@ -1509,7 +1524,7 @@ const unirseAClub = async (e: React.FormEvent) => {
                 onClick={cerrarModalInvitacion}
                 className="p-1 text-stone-400 hover:text-stone-700 rounded-lg cursor-pointer disabled:opacity-50"
               >
-                <X className="w-4 h-4"/>
+                <X className="w-4 h-4" />
               </button>
             </div>
 
