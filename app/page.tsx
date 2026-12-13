@@ -18,6 +18,9 @@ import PortadaLibro from '@/components/PortadaLibro'
 import InstalarAppBanner from '@/components/InstalarAppBanner'
 import TourGuia from '@/components/TourGuia'
 import CompartirEstanteriaModal from '@/components/CompartirEstanteriaModal'
+import ComparteTab, { SubTabComparte } from '@/components/ComparteTab'
+import PrestamosTab from '@/components/PrestamosTab'
+import ExplorarLocalTab from '@/components/ExplorarLocalTab'
 import {
   ArrowLeftRight,
   Award,
@@ -43,12 +46,13 @@ import {
   Users,
   X,
   QrCode,
+  MapPin,
 } from 'lucide-react'
 
 const STORAGE_KEY_CLUB = 'exlibris_codigo_club_pendiente'
 const STORAGE_KEY_AMIGO = 'exlibris_codigo_amigo_pendiente'
 
-type TabPrincipal = 'estanteria' | 'rankings' | 'comparte' | 'prestamos'
+type TabPrincipal = 'estanteria' | 'rankings' | 'comparte' | 'prestamos' | 'tablon'
 
 interface CatalogoLibro {
   isbn: string
@@ -127,6 +131,7 @@ export default function Home() {
     rankings: esEuskera ? 'Rankingsak' : 'Rankings',
     comparte: esEuskera ? 'Partekatu' : 'Comparte',
     prestamos: t.nav.prestamos,
+    tablon: esEuskera ? 'Irlandako/Auzoko taula' : 'Tablón',
   }
 
   // Estados de login/registro con correo y contraseña
@@ -1795,31 +1800,39 @@ export default function Home() {
         {tab === 'prestamos' && (
           <PrestamosTab userId={user.id} onCambioEstado={() => cargarDatos(user.id)} />
         )}
+
+        {tab === 'tablon' && (
+          <ExplorarLocalTab
+            userId={user.id}
+            onAbrirPerfil={() => setShowPerfil(true)}
+            onSolicitado={() => cargarDatos(user.id)}
+          />
+        )}
       </main>
 
       <nav className="fixed bottom-0 inset-x-0 bg-white border-t border-stone-200 z-20 [padding-bottom:env(safe-area-inset-bottom)]">
-        <div className="max-w-3xl mx-auto grid grid-cols-4 h-16">
+        <div className="max-w-3xl mx-auto grid grid-cols-5 h-16">
           <button
             type="button"
             onClick={() => setTab('estanteria')}
-            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium cursor-pointer ${
+            className={`flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-medium cursor-pointer ${
               tab === 'estanteria' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
             }`}
           >
             <BookOpen className="w-5 h-5" />
-            <span className="truncate max-w-full px-1">{t.nav.estanteria}</span>
+            <span className="truncate max-w-full px-0.5">{t.nav.estanteria}</span>
           </button>
 
           <button
             type="button"
             data-tour="tour-tab-rankings"
             onClick={() => setTab('rankings')}
-            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium cursor-pointer ${
+            className={`flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-medium cursor-pointer ${
               tab === 'rankings' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
             }`}
           >
             <Trophy className="w-5 h-5" />
-            <span className="truncate max-w-full px-1">
+            <span className="truncate max-w-full px-0.5">
               {esEuskera ? 'Rankingsak' : 'Rankings'}
             </span>
           </button>
@@ -1828,12 +1841,12 @@ export default function Home() {
             type="button"
             data-tour="tour-tab-comparte"
             onClick={() => setTab('comparte')}
-            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium cursor-pointer ${
+            className={`flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-medium cursor-pointer ${
               tab === 'comparte' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
             }`}
           >
             <Users className="w-5 h-5" />
-            <span className="truncate max-w-full px-1">
+            <span className="truncate max-w-full px-0.5">
               {esEuskera ? 'Partekatu' : 'Comparte'}
             </span>
           </button>
@@ -1842,7 +1855,7 @@ export default function Home() {
             type="button"
             data-tour="tour-tab-prestamos"
             onClick={() => setTab('prestamos')}
-            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium relative cursor-pointer ${
+            className={`flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-medium relative cursor-pointer ${
               tab === 'prestamos' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
             }`}
           >
@@ -1854,7 +1867,21 @@ export default function Home() {
                 </span>
               )}
             </div>
-            <span className="truncate max-w-full px-1">{t.nav.prestamos}</span>
+            <span className="truncate max-w-full px-0.5">{t.nav.prestamos}</span>
+          </button>
+
+          <button
+            type="button"
+            data-tour="tour-tab-tablon"
+            onClick={() => setTab('tablon')}
+            className={`flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-medium cursor-pointer ${
+              tab === 'tablon' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
+            }`}
+          >
+            <MapPin className="w-5 h-5" />
+            <span className="truncate max-w-full px-0.5">
+              {esEuskera ? 'Taula' : 'Tablón'}
+            </span>
           </button>
         </div>
       </nav>
@@ -1898,14 +1925,13 @@ export default function Home() {
           if (
             tabDestino === 'estanteria' ||
             tabDestino === 'rankings' ||
-            tabDestino === 'prestamos'
+            tabDestino === 'prestamos' ||
+            tabDestino === 'tablon'
           ) {
             setTab(tabDestino)
-          } else if (
-            tabDestino === 'clubes' ||
-            tabDestino === 'amigos' ||
-            tabDestino === 'barrio'
-          ) {
+          } else if (tabDestino === 'barrio') {
+            setTab('tablon')
+          } else if (tabDestino === 'clubes' || tabDestino === 'amigos') {
             setTab('comparte')
             setSubTabComparte(tabDestino)
           }
