@@ -144,44 +144,44 @@ export default function HomePage() {
 
   return (
     <div className="min-h-dvh bg-[#FAF8F5] text-stone-900 flex flex-col">
-      {/* Contenido principal con margen inferior suficiente para la barra fija + safe area */}
-      <main className="flex-1 w-full max-w-4xl mx-auto px-4 pt-4 pb-24 [padding-bottom:calc(env(safe-area-inset-bottom)+6rem)]">
-        {tabActiva === 'clubes' && (
-          <ClubesTab
-            userId={userId}
-            codigoClubUrl={codigoClubUrl}
-            onConsumirCodigoUrl={consumirCodigoClub}
-            onSolicitado={() => setTabActiva('prestamos')}
-          />
-        )}
+  {/* Contenido principal con margen inferior suficiente para la barra fija + safe area */}
+  <main className="flex-1 w-full max-w-4xl mx-auto px-4 pt-4 [padding-bottom:calc(env(safe-area-inset-bottom)+6rem)]">
+    {tabActiva === 'clubes' && (
+      <ClubesTab
+        userId={userId}
+        codigoClubUrl={codigoClubUrl}
+        onConsumirCodigoUrl={consumirCodigoClub}
+        onSolicitado={() => setTabActiva('prestamos')}
+      />
+    )}
 
-        {tabActiva === 'amigos' && (
-          <AmigosTab
-            userId={userId}
-            codigoAmigoUrl={codigoAmigoUrl}
-            onConsumirCodigoUrl={consumirCodigoAmigo}
-            onSolicitado={() => setTabActiva('prestamos')}
-          />
-        )}
+    {tabActiva === 'amigos' && (
+      <AmigosTab
+        userId={userId}
+        codigoAmigoUrl={codigoAmigoUrl}
+        onConsumirCodigoUrl={consumirCodigoAmigo}
+        onSolicitado={() => setTabActiva('prestamos')}
+      />
+    )}
 
-        {tabActiva === 'estanteria' && (
-          <div className="bg-white border border-stone-200 rounded-2xl p-6 text-xs text-stone-600">
-            Estantería personal (conecta aquí tu componente de estantería).
-          </div>
-        )}
+    {tabActiva === 'estanteria' && (
+      <div className="bg-white border border-stone-200 rounded-2xl p-6 text-xs text-stone-600">
+        Estantería personal (conecta aquí tu componente de estantería).
+      </div>
+    )}
 
-        {tabActiva === 'prestamos' && (
-          <div className="bg-white border border-stone-200 rounded-2xl p-6 text-xs text-stone-600">
-            Préstamos (conecta aquí tu componente de préstamos).
-          </div>
-        )}
+    {tabActiva === 'prestamos' && (
+      <div className="bg-white border border-stone-200 rounded-2xl p-6 text-xs text-stone-600">
+        Préstamos (conecta aquí tu componente de préstamos).
+      </div>
+    )}
 
-        {tabActiva === 'deseos' && (
-          <div className="bg-white border border-stone-200 rounded-2xl p-6 text-xs text-stone-600">
-            Lista de deseos (conecta aquí tu componente de deseos).
-          </div>
-        )}
-      </main>
+    {tabActiva === 'deseos' && (
+      <div className="bg-white border border-stone-200 rounded-2xl p-6 text-xs text-stone-600">
+        Lista de deseos (conecta aquí tu componente de deseos).
+      </div>
+    )}
+  </main>
 
       {/* Barra inferior fija con soporte de safe-area en iOS */}
       <nav
