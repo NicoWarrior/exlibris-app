@@ -19,6 +19,7 @@ import InstalarAppBanner from '@/components/InstalarAppBanner'
 import TourGuia from '@/components/TourGuia'
 import CompartirEstanteriaModal from '@/components/CompartirEstanteriaModal'
 import ExplorarLocalTab from '@/components/ExplorarLocalTab'
+import TablonEventosTab from '@/components/TablonEventosTab'
 import {
   ArrowLeftRight,
   Award,
@@ -44,6 +45,7 @@ import {
   Users,
   X,
   QrCode,
+  Megaphone,
 
 } from 'lucide-react'
 
@@ -129,7 +131,7 @@ export default function Home() {
     rankings: esEuskera ? 'Rankingsak' : 'Rankings',
     comparte: esEuskera ? 'Partekatu' : 'Comparte',
     prestamos: t.nav.prestamos,
-    tablon: esEuskera ? 'Irlandako/Auzoko taula' : 'Tablón',
+    tablon: esEuskera ? 'Literatura-taula' : 'Tablón',
   }
 
   // Estados de login/registro con correo y contraseña
@@ -1800,11 +1802,7 @@ export default function Home() {
         )}
 
         {tab === 'tablon' && (
-          <ExplorarLocalTab
-            userId={user.id}
-            onAbrirPerfil={() => setShowPerfil(true)}
-            onSolicitado={() => cargarDatos(user.id)}
-          />
+        <TablonEventosTab onClose={() => setTab('estanteria')} />
         )}
       </main>
 
@@ -1876,7 +1874,7 @@ export default function Home() {
               tab === 'tablon' ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
             }`}
           >
-            <MapPin className="w-5 h-5" />
+            <Megaphone className="w-5 h-5" />
             <span className="truncate max-w-full px-0.5">
               {esEuskera ? 'Taula' : 'Tablón'}
             </span>
