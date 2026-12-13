@@ -129,15 +129,20 @@ export default function AmigosTab({
   const [guardandoDeseoId, setGuardandoDeseoId] = useState<string | null>(null)
 
   const cargarMiPerfil = useCallback(async () => {
-    const { data } = await supabase
-      .from('perfiles')
-      .select('id, nombre, nombre_usuario, avatar_url, codigo_amigo')
-      .eq('id', userId)
-      .maybeSingle()
+    const [{ data: perfil }, { data: codigoData }] = await Promise.all([
+      supabase
+        .from('perfiles')
+        .select('id, nombre, nombre_usuario, avatar_url')
+        .eq('id', userId)
+        .maybeSingle(),
+      supabase.rpc('obtener_mi_codigo_amigo'),
+    ])
 
-    if (data) {
-      setMiCodigoAmigo(data.codigo_amigo || '')
-      setPerfilesMap((prev) => ({ ...prev, [userId]: data }))
+    if (perfil) {
+      setPerfilesMap((prev) => ({ ...prev, [userId]: perfil }))
+    }
+    if (typeof codigoData === 'string') {
+      setMiCodigoAmigo(codigoData)
     }
   }, [supabase, userId])
 
@@ -301,13 +306,12 @@ export default function AmigosTab({
     }
   }, [supabase, userId, cargarLibrosDeAmigos])
 
-  // En AmigosTab
-useEffect(() => {
-  if (!codigoAmigoUrl) return
-  setCodigoEntrada(codigoAmigoUrl)
-  setModalSolicitudUrlAbierto(true)
-  onConsumirCodigoUrl?.()
-}, [codigoAmigoUrl, onConsumirCodigoUrl])
+  useEffect(() => {
+    if (!codigoAmigoUrl || cargando) return
+    setCodigoEntrada(codigoAmigoUrl.trim().toUpperCase())
+    setModalSolicitudUrlAbierto(true)
+    onConsumirCodigoUrl?.()
+  }, [codigoAmigoUrl, cargando, onConsumirCodigoUrl])
 
   useEffect(() => {
     cargarMiPerfil()
@@ -341,6 +345,12 @@ useEffect(() => {
       })
       .sort((a, b) => a.nombre.localeCompare(b.nombre, idioma))
   }, [amistades, userId, perfilesMap, idioma])
+
+  const cerrarModalSolicitudUrl = () => {
+    if (enviandoSolicitud) return
+    setModalSolicitudUrlAbierto(false)
+    setCodigoEntrada('')
+  }
 
   const enviarSolicitudPorCodigo = async (rawCodigo: string) => {
     const clean = rawCodigo.trim().toUpperCase()
@@ -1154,41 +1164,86 @@ useEffect(() => {
             </div>
           ) : (
             <div className="space-y-2">
-              {librosFiltrados.map((item) => (
-                <div
-                  key={item.id}
-                  onClick={() => abrirDetalle(item)}
-                  className="bg-white rounded-xl border border-stone-200 p-2.5 flex items-center gap-3 cursor-pointer hover:border-emerald-500 transition"
-                >
-                  <div className="w-11 h-16 rounded-lg overflow-hidden bg-stone-100 shrink-0">
-                    <PortadaLibro
-                      src={item.libros_catalogo?.portada_url}
-                      alt={item.libros_catalogo?.titulo || 'Libro'}
-                      isbn={item.isbn}
-                    />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="font-semibold text-stone-900 text-xs line-clamp-1">
-                        {item.libros_catalogo?.titulo}
-                      </h3>
-                      <span
-                        className={`shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                          item.estado === 'disponible'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-blue-100 text-blue-800'
-                        }`}
-                      >
-                        {item.estado === 'disponible' ? 'Disponible' : 'Prestado'}
-                      </span>
+              {librosFiltrados.map((item) => {
+                const yaSolicitado = ejemplaresSolicitados.has(item.id)
+                return (
+                  <div
+                    key={item.id}
+                    onClick={() => abrirDetalle(item)}
+                    className="bg-white rounded-xl border border-stone-200 p-2.5 flex items-center gap-3 cursor-pointer hover:border-emerald-500 transition"
+                  >
+                    <div className="w-11 h-16 rounded-lg overflow-hidden bg-stone-100 shrink-0">
+                      <PortadaLibro
+                        src={item.libros_catalogo?.portada_url}
+                        alt={item.libros_catalogo?.titulo || 'Libro'}
+                        isbn={item.isbn}
+                      />
                     </div>
-                    <p className="text-[11px] text-stone-500 truncate mt-0.5">
-                      {item.libros_catalogo?.autor} · De{' '}
-                      <strong className="text-stone-700">{item.propietario_nombre}</strong>
-                    </p>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-start justify-between gap-2">
+                        <h3 className="font-semibold text-stone-900 text-xs line-clamp-1">
+                          {item.libros_catalogo?.titulo}
+                        </h3>
+                        <span
+                          className={`shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                            item.estado === 'disponible'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-blue-100 text-blue-800'
+                          }`}
+                        >
+                          {item.estado === 'disponible' ? 'Disponible' : 'Prestado'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-stone-500 truncate mt-0.5">
+                        {item.libros_catalogo?.autor} · De{' '}
+                        <strong className="text-stone-700">{item.propietario_nombre}</strong>
+                      </p>
+                      <div className="flex items-center justify-end gap-1.5 mt-1.5">
+                        {yaSolicitado ? (
+                          <span className="py-1 px-2.5 bg-amber-100 text-amber-900 rounded-lg text-[10px] font-semibold inline-flex items-center gap-1">
+                            <Clock className="w-2.5 h-2.5" />
+                            <span>Pedido</span>
+                          </span>
+                        ) : (
+                          item.estado === 'disponible' && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                solicitarPrestamoAmigo(item)
+                              }}
+                              disabled={solicitandoId === item.id}
+                              className="py-1 px-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                            >
+                              <Send className="w-2.5 h-2.5" />
+                              <span>{solicitandoId === item.id ? 'Pidiendo...' : 'Pedir'}</span>
+                            </button>
+                          )
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            toggleDeseo(item)
+                          }}
+                          disabled={guardandoDeseoId === item.id}
+                          className={`p-1.5 rounded-lg border transition cursor-pointer shrink-0 ${
+                            deseosIsbns.has(item.isbn)
+                              ? 'bg-amber-50 border-amber-300 text-amber-700'
+                              : 'bg-stone-50 border-stone-200 text-stone-500 hover:text-stone-800'
+                          }`}
+                        >
+                          {deseosIsbns.has(item.isbn) ? (
+                            <BookmarkCheck className="w-3.5 h-3.5" />
+                          ) : (
+                            <Bookmark className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </>
@@ -1197,7 +1252,7 @@ useEffect(() => {
       {modalSolicitudUrlAbierto && (
         <div
           className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"
-          onClick={() => setModalSolicitudUrlAbierto(false)}
+          onClick={cerrarModalSolicitudUrl}
         >
           <div
             className="bg-white w-full max-w-sm rounded-2xl border border-stone-200 shadow-xl p-5 space-y-4"
@@ -1219,8 +1274,9 @@ useEffect(() => {
               </div>
               <button
                 type="button"
-                onClick={() => setModalSolicitudUrlAbierto(false)}
-                className="p-1 text-stone-400 hover:text-stone-700 rounded-lg cursor-pointer"
+                disabled={enviandoSolicitud}
+                onClick={cerrarModalSolicitudUrl}
+                className="p-1 text-stone-400 hover:text-stone-700 rounded-lg cursor-pointer disabled:opacity-50"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1236,8 +1292,9 @@ useEffect(() => {
             <div className="flex items-center justify-end gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => setModalSolicitudUrlAbierto(false)}
-                className="px-3.5 py-2 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 text-xs font-semibold text-stone-700 cursor-pointer"
+                disabled={enviandoSolicitud}
+                onClick={cerrarModalSolicitudUrl}
+                className="px-3.5 py-2 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 text-xs font-semibold text-stone-700 cursor-pointer disabled:opacity-50"
               >
                 Cancelar
               </button>

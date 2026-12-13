@@ -113,11 +113,12 @@ export default function ClubesTab({
   const [guardandoDeseoId, setGuardandoDeseoId] = useState<string | null>(null)
 
  useEffect(() => {
-  if (!codigoInvitacionUrl) return
-  setCodigoUnirse(codigoInvitacionUrl)
-  setModalInvitacionAbierto(true)
-  onConsumirCodigoUrl?.()
-}, [codigoInvitacionUrl, onConsumirCodigoUrl])
+    if (!codigoInvitacionUrl || cargandoClubes) return
+    const codigoLimpio = codigoInvitacionUrl.trim().toUpperCase()
+    setCodigoUnirse(codigoLimpio)
+    setModalInvitacionAbierto(true)
+    onConsumirCodigoUrl?.()
+  }, [codigoInvitacionUrl, cargandoClubes, onConsumirCodigoUrl])
 
   const cargarMisDeseos = useCallback(async () => {
     const { data } = await supabase
@@ -357,6 +358,27 @@ export default function ClubesTab({
     await cargarMisClubes()
   }
 
+  const handleAbandonarClub = async (clubId: string, nombreClub: string) => {
+    const confirmado = window.confirm(
+      `¿Seguro que quieres abandonar el club "${nombreClub}"?`
+    )
+    if (!confirmado) return
+
+    const { error } = await supabase
+      .from('miembros_club')
+      .delete()
+      .eq('club_id', clubId)
+      .eq('usuario_id', userId)
+
+    if (error) {
+      alert(`No se pudo abandonar el club: ${error.message}`)
+      return
+    }
+
+    setClubActivo(null)
+    await cargarMisClubes()
+  }
+
   const crearClub = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!nombreNuevoClub.trim() || procesando) return
@@ -397,41 +419,35 @@ export default function ClubesTab({
     setClubActivo(nuevoClub)
   }
 
-  const ejecutarUnionAClub = async (codigoRaw: string) => {
+const ejecutarUnionAClub = async (codigoRaw: string) => {
     const cleanCode = codigoRaw.trim().toUpperCase()
     if (!cleanCode || procesando) return
     setProcesando(true)
 
-    const { data: clubEncontrado, error } = await supabase
-      .from('clubes')
-      .select('id, nombre, codigo_invitacion, creado_por')
-      .eq('codigo_invitacion', cleanCode)
-      .maybeSingle()
+    try {
+      const { data, error } = await supabase.rpc('unirse_a_club_por_codigo', {
+        p_codigo: cleanCode,
+      })
 
-    if (error || !clubEncontrado) {
-      alert(c.noExisteCodigo)
+      if (error) {
+        alert(`${c.errorUnirseClub}: ${error.message}`)
+        return
+      }
+
+      const clubEncontrado = Array.isArray(data) ? data[0] : data
+      if (!clubEncontrado) {
+        alert(c.noExisteCodigo)
+        return
+      }
+
+      setCodigoUnirse('')
+      setModoFormulario('ninguno')
+      setModalInvitacionAbierto(false)
+      await cargarMisClubes()
+      setClubActivo(clubEncontrado)
+    } finally {
       setProcesando(false)
-      return
     }
-
-    const { error: joinError } = await supabase.from('miembros_club').insert({
-      club_id: clubEncontrado.id,
-      usuario_id: userId,
-      rol: 'miembro',
-    })
-
-    if (joinError && joinError.code !== '23505') {
-      alert(`${c.errorUnirseClub}: ${joinError.message}`)
-      setProcesando(false)
-      return
-    }
-
-    setCodigoUnirse('')
-    setModoFormulario('ninguno')
-    setModalInvitacionAbierto(false)
-    setProcesando(false)
-    await cargarMisClubes()
-    setClubActivo(clubEncontrado)
   }
 
 const unirseAClub = async (e: React.FormEvent) => {
@@ -559,6 +575,12 @@ const unirseAClub = async (e: React.FormEvent) => {
     navigator.clipboard.writeText(clubActivo.codigo_invitacion)
     setCopiado(true)
     setTimeout(() => setCopiado(false), 2000)
+  }
+
+  const cerrarModalInvitacion = () => {
+    if (procesando) return
+    setModalInvitacionAbierto(false)
+    setCodigoUnirse('')
   }
 
   const generarDatosInvitacion = () => {
@@ -1421,16 +1443,29 @@ const unirseAClub = async (e: React.FormEvent) => {
             </div>
           )}
 
-          {clubActivo && esCreadorClubActivo && (
-            <div className="pt-4 mt-6 border-t border-stone-200 flex justify-end">
-              <button
-                type="button"
-                onClick={() => handleEliminarClub(clubActivo.id, clubActivo.nombre)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 border border-red-200 rounded-xl transition cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>{c.eliminarClub}</span>
-              </button>
+          {clubActivo && (
+            <div className="pt-4 mt-6 border-t border-stone-200 flex items-center justify-end gap-2">
+              {!esCreadorClubActivo && (
+                <button
+                  type="button"
+                  onClick={() => handleAbandonarClub(clubActivo.id, clubActivo.nombre)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100 border border-stone-300 rounded-xl transition cursor-pointer"
+                >
+                  <UserMinus className="w-3.5 h-3.5" />
+                  <span>Abandonar club</span>
+                </button>
+              )}
+
+              {esCreadorClubActivo && (
+                <button
+                  type="button"
+                  onClick={() => handleEliminarClub(clubActivo.id, clubActivo.nombre)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 border border-red-200 rounded-xl transition cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{c.eliminarClub}</span>
+                </button>
+              )}
             </div>
           )}
         </>
@@ -1446,65 +1481,66 @@ const unirseAClub = async (e: React.FormEvent) => {
       />
 
       {modalInvitacionAbierto && (
-  <div
-    className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"
-    onClick={() => setModalInvitacionAbierto(false)}
-  >
-    <div
-      className="bg-white w-full max-w-sm rounded-2xl border border-stone-200 shadow-xl p-5 space-y-4"
-      onClick={(e) => e.stopPropagation()}
-    >
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 shrink-0">
-            <Users className="w-4 h-4" />
-          </div>
-          <div>
-            <h2 className="text-sm font-bold text-stone-900">
-              ¿Te quieres unir al grupo?
-            </h2>
-            <p className="text-xs text-stone-500">
-              Te han invitado a compartir lecturas en Exlibris.
-            </p>
+        <div
+          className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"
+          onClick={cerrarModalInvitacion}
+        >
+          <div
+            className="bg-white w-full max-w-sm rounded-2xl border border-stone-200 shadow-xl p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 shrink-0">
+                  <Users className="w-4 h-4"/>
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-stone-900">
+                    ¿Te quieres unir al grupo?
+                  </h2>
+                  <p className="text-xs text-stone-500">
+                    Te han invitado a compartir lecturas en Exlibris.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={procesando}
+                onClick={cerrarModalInvitacion}
+                className="p-1 text-stone-400 hover:text-stone-700 rounded-lg cursor-pointer disabled:opacity-50"
+              >
+                <X className="w-4 h-4"/>
+              </button>
+            </div>
+
+            <div className="bg-stone-50 border border-stone-200 rounded-xl px-3.5 py-2.5 flex items-center justify-between">
+              <span className="text-xs text-stone-500">Código de invitación</span>
+              <span className="font-mono text-xs font-bold tracking-wider text-stone-900">
+                {codigoUnirse}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={procesando}
+                onClick={cerrarModalInvitacion}
+                className="px-3.5 py-2 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 text-xs font-semibold text-stone-700 cursor-pointer disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={procesando}
+                onClick={() => ejecutarUnionAClub(codigoUnirse)}
+                className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {procesando ? 'Uniéndome...' : 'Unirme al grupo'}
+              </button>
+            </div>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => setModalInvitacionAbierto(false)}
-          className="p-1 text-stone-400 hover:text-stone-700 rounded-lg cursor-pointer"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
-
-      <div className="bg-stone-50 border border-stone-200 rounded-xl px-3.5 py-2.5 flex items-center justify-between">
-        <span className="text-xs text-stone-500">Código de invitación</span>
-        <span className="font-mono text-xs font-bold tracking-wider text-stone-900">
-          {codigoUnirse}
-        </span>
-      </div>
-
-      <div className="flex items-center justify-end gap-2 pt-1">
-        <button
-          type="button"
-          disabled={procesando}
-          onClick={() => setModalInvitacionAbierto(false)}
-          className="px-3.5 py-2 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 text-xs font-semibold text-stone-700 cursor-pointer"
-        >
-          Cancelar
-        </button>
-        <button
-          type="button"
-          disabled={procesando}
-          onClick={() => ejecutarUnionAClub(codigoUnirse)}
-          className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
-        >
-          {procesando ? 'Uniéndome...' : 'Unirme al grupo'}
-        </button>
-      </div>
-    </div>
-  </div>
-)}
+      )}
     </div>
   )
 }
