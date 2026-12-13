@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/utils/supabase/client'
 import { useIdioma } from '@/context/IdiomaContext'
 import {
@@ -10,11 +10,13 @@ import {
   Loader2,
   MapPin,
   Plus,
+  Search,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
   Trash2,
   Users,
+  X,
 } from 'lucide-react'
 
 interface EventoLiterario {
@@ -36,6 +38,8 @@ interface TablonEventosTabProps {
   onClose?: () => void
 }
 
+type ProvinciaFiltro = 'todas' | '20' | '48' | '01'
+
 function normalizarEnlaceSeguro(raw: string): string | null {
   const limpio = raw.trim()
   if (!limpio) return null
@@ -56,6 +60,7 @@ export default function TablonEventosTab({
 }: TablonEventosTabProps) {
   const { t, idioma } = useIdioma()
   const evT = t.tablonEventosTab
+  const esEuskera = idioma === 'eu'
   const supabase = createClient()
 
   const categorias = useMemo<
@@ -90,11 +95,9 @@ export default function TablonEventosTab({
   const [eventos, setEventos] = useState<EventoLiterario[]>([])
   const [cargando, setCargando] = useState(true)
 
-  const [cpFiltro, setCpFiltro] = useState<string>(codigoPostalUsuario || '')
-  const [verTodosCp, setVerTodosCp] = useState<boolean>(!codigoPostalUsuario)
+  const [provinciaFiltro, setProvinciaFiltro] = useState<ProvinciaFiltro>('todas')
+  const [busquedaLugar, setBusquedaLugar] = useState<string>('')
   const [categoriaFiltro, setCategoriaFiltro] = useState<string>('todas')
-
-  const cpInicializadoRef = useRef(Boolean(codigoPostalUsuario))
 
   const [mostrandoForm, setMostrandoForm] = useState(false)
   const [titulo, setTitulo] = useState('')
@@ -107,13 +110,10 @@ export default function TablonEventosTab({
   const [guardando, setGuardando] = useState(false)
 
   useEffect(() => {
-    if (codigoPostalUsuario && !cpInicializadoRef.current) {
-      cpInicializadoRef.current = true
-      setCpFiltro(codigoPostalUsuario)
+    if (codigoPostalUsuario && !cpNuevo) {
       setCpNuevo(codigoPostalUsuario)
-      setVerTodosCp(false)
     }
-  }, [codigoPostalUsuario])
+  }, [codigoPostalUsuario, cpNuevo])
 
   const cargarEventos = useCallback(async () => {
     setCargando(true)
@@ -130,14 +130,8 @@ export default function TablonEventosTab({
       .gte('fecha_evento', limitePasado)
       .order('fecha_evento', { ascending: true })
 
-    const cpLimpio = cpFiltro.trim()
-
-    if (verTodosCp) {
-      if (cpLimpio.length >= 2) {
-        query = query.ilike('codigo_postal', `${cpLimpio.slice(0, 2)}%`)
-      }
-    } else if (cpLimpio.length >= 4) {
-      query = query.eq('codigo_postal', cpLimpio)
+    if (provinciaFiltro !== 'todas') {
+      query = query.like('codigo_postal', `${provinciaFiltro}%`)
     }
 
     if (categoriaFiltro !== 'todas') {
@@ -184,11 +178,23 @@ export default function TablonEventosTab({
 
     setEventos(enriquecidos)
     setCargando(false)
-  }, [supabase, cpFiltro, verTodosCp, categoriaFiltro, evT.autorAdmin, evT.vecinoPrefijo])
+  }, [supabase, provinciaFiltro, categoriaFiltro, evT.autorAdmin, evT.vecinoPrefijo])
 
   useEffect(() => {
     cargarEventos()
   }, [cargarEventos])
+
+  const eventosFiltrados = useMemo(() => {
+    const q = busquedaLugar.trim().toLowerCase()
+    if (!q) return eventos
+    return eventos.filter(
+      (ev) =>
+        ev.lugar.toLowerCase().includes(q) ||
+        ev.titulo.toLowerCase().includes(q) ||
+        ev.descripcion.toLowerCase().includes(q) ||
+        ev.codigo_postal.includes(q)
+    )
+  }, [eventos, busquedaLugar])
 
   const publicarEvento = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -219,8 +225,8 @@ export default function TablonEventosTab({
       setFechaEvento('')
       setEnlaceInfo('')
       setMostrandoForm(false)
-      setCpFiltro(cpNuevo.trim())
-      setVerTodosCp(false)
+      setProvinciaFiltro('todas')
+      setBusquedaLugar('')
       await cargarEventos()
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : evT.errorPublicarDefecto
@@ -240,7 +246,7 @@ export default function TablonEventosTab({
 
   const formatearFecha = (iso: string) => {
     const fecha = new Date(iso)
-    const locale = idioma === 'eu' ? 'eu-ES' : 'es-ES'
+    const locale = esEuskera ? 'eu-ES' : 'es-ES'
     return fecha.toLocaleDateString(locale, {
       weekday: 'short',
       day: 'numeric',
@@ -249,6 +255,11 @@ export default function TablonEventosTab({
       minute: '2-digit',
     })
   }
+
+  const hayFiltrosActivos =
+    provinciaFiltro !== 'todas' ||
+    categoriaFiltro !== 'todas' ||
+    busquedaLugar.trim().length > 0
 
   return (
     <div className="space-y-4">
@@ -365,50 +376,53 @@ export default function TablonEventosTab({
       )}
 
       <div className="bg-white border border-stone-200 rounded-2xl p-3 space-y-2.5 shadow-2xs">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <input
-              type="text"
-              maxLength={5}
-              value={cpFiltro}
-              onChange={(e) => {
-                const valor = e.target.value.replace(/\D/g, '')
-                setCpFiltro(valor)
-                if (valor.length >= 4) {
-                  setVerTodosCp(false)
-                } else {
-                  setVerTodosCp(true)
-                }
-              }}
-              placeholder={evT.cpFiltroPlaceholder}
-              className="w-20 px-2.5 py-1.5 bg-stone-50 border border-stone-200 rounded-xl text-xs font-mono text-stone-800 placeholder:text-stone-400 focus:bg-white focus:outline-none focus:border-emerald-600"
-            />
+        <div className="relative">
+          <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={busquedaLugar}
+            onChange={(e) => setBusquedaLugar(e.target.value)}
+            placeholder={
+              esEuskera
+                ? 'Bilatu udalerria, lekua edo ekitaldia (adib. Hondarribia, Donostia...)'
+                : 'Buscar por municipio, lugar o evento (ej. Hondarribia, Donostia...)'
+            }
+            className="w-full pl-8 pr-8 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-900 placeholder:text-stone-400 focus:bg-white focus:outline-none focus:border-emerald-600"
+          />
+          {busquedaLugar && (
+            <button
+              type="button"
+              onClick={() => setBusquedaLugar('')}
+              aria-label={esEuskera ? 'Bilaketa garbitu' : 'Limpiar búsqueda'}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
 
-            <div className="inline-flex bg-stone-100 p-0.5 rounded-xl border border-stone-200/80 text-xs font-medium">
-              <button
-                type="button"
-                onClick={() => setVerTodosCp(false)}
-                className={`px-2.5 py-1 rounded-lg cursor-pointer transition ${
-                  !verTodosCp
-                    ? 'bg-white text-stone-900 shadow-2xs font-semibold'
-                    : 'text-stone-500 hover:text-stone-800'
-                }`}
-              >
-                {evT.miBarrio}
-              </button>
-              <button
-                type="button"
-                onClick={() => setVerTodosCp(true)}
-                className={`px-2.5 py-1 rounded-lg cursor-pointer transition ${
-                  verTodosCp
-                    ? 'bg-stone-800 text-white shadow-2xs font-semibold'
-                    : 'text-stone-500 hover:text-stone-800'
-                }`}
-              >
-                {evT.todaLaCiudad}
-              </button>
-            </div>
-          </div>
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+          {(
+            [
+              { id: 'todas', label: esEuskera ? 'Guztiak' : 'Todos' },
+              { id: '20', label: 'Gipuzkoa' },
+              { id: '48', label: 'Bizkaia' },
+              { id: '01', label: 'Araba' },
+            ] as const
+          ).map((prov) => (
+            <button
+              key={prov.id}
+              type="button"
+              onClick={() => setProvinciaFiltro(prov.id)}
+              className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap cursor-pointer transition ${
+                provinciaFiltro === prov.id
+                  ? 'bg-stone-900 text-white'
+                  : 'bg-stone-100 text-stone-600 hover:bg-stone-200/80'
+              }`}
+            >
+              {prov.label}
+            </button>
+          ))}
         </div>
 
         <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
@@ -437,20 +451,20 @@ export default function TablonEventosTab({
 
       {cargando ? (
         <div className="py-10 text-center text-xs text-stone-400">{evT.cargandoAgenda}</div>
-      ) : eventos.length === 0 ? (
+      ) : eventosFiltrados.length === 0 ? (
         <div className="bg-white border border-dashed border-stone-300 rounded-2xl p-8 text-center space-y-2.5">
-          <p className="text-xs font-semibold text-stone-700">
-            {!verTodosCp && cpFiltro
-              ? `${evT.sinEventosEnCpPre}${cpFiltro}${evT.sinEventosEnCpPost}`
-              : evT.sinEventosFiltro}
-          </p>
-          {!verTodosCp && cpFiltro.length >= 2 ? (
+          <p className="text-xs font-semibold text-stone-700">{evT.sinEventosFiltro}</p>
+          {hayFiltrosActivos ? (
             <button
               type="button"
-              onClick={() => setVerTodosCp(true)}
+              onClick={() => {
+                setProvinciaFiltro('todas')
+                setCategoriaFiltro('todas')
+                setBusquedaLugar('')
+              }}
               className="px-3.5 py-1.5 bg-stone-900 hover:bg-stone-800 text-white rounded-xl text-xs font-semibold cursor-pointer transition"
             >
-              {evT.verEventosTodaCiudad}
+              {esEuskera ? 'Iragazkiak kendu' : 'Ver todos los eventos'}
             </button>
           ) : (
             <p className="text-[11px] text-stone-400">{evT.animarPrimerEvento}</p>
@@ -458,7 +472,7 @@ export default function TablonEventosTab({
         </div>
       ) : (
         <div className="space-y-3">
-          {eventos.map((ev) => {
+          {eventosFiltrados.map((ev) => {
             const catMeta = categorias[ev.categoria] || categorias.coloquio
             const esMio = !ev.es_oficial && ev.creado_por === currentUserId
 
