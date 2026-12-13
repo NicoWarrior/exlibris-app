@@ -5,6 +5,7 @@ import { createClient } from '@/utils/supabase/client'
 import ClubesTab from '@/components/ClubesTab'
 import AmigosTab from '@/components/AmigosTab'
 import { BookOpen, Heart, Repeat, Users, Library } from 'lucide-react'
+import EstanteriaTab from '@/components/EstanteriaTab'
 
 const STORAGE_KEY_CLUB = 'exlibris_codigo_club_pendiente'
 const STORAGE_KEY_AMIGO = 'exlibris_codigo_amigo_pendiente'
@@ -165,10 +166,12 @@ export default function HomePage() {
     )}
 
     {tabActiva === 'estanteria' && (
-      <div className="bg-white border border-stone-200 rounded-2xl p-6 text-xs text-stone-600">
-        Estantería personal (conecta aquí tu componente de estantería).
-      </div>
-    )}
+  <EstanteriaTab
+    userId={userId}
+    onIrAClubes={() => setTabActiva('clubes')}
+    onIrAPrestamos={() => setTabActiva('prestamos')}
+  />
+)}
 
     {tabActiva === 'prestamos' && (
       <div className="bg-white border border-stone-200 rounded-2xl p-6 text-xs text-stone-600">
