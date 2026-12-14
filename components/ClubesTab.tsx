@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createClient } from '@/utils/supabase/client'
 import { enviarNotificacionPush } from '@/utils/notificaciones'
 import { useIdioma } from '@/context/IdiomaContext'
@@ -95,6 +95,19 @@ export default function ClubesTab({
   const [filtroAlcance, setFiltroAlcance] = useState<'todos' | 'ajenos' | 'disponibles'>('todos')
   const [generoFiltro, setGeneroFiltro] = useState<string>('Todos')
   const [libroSeleccionado, setLibroSeleccionado] = useState<LibroDetalle | null>(null)
+  const scrollClubRef = useRef<number>(0)
+  const restaurarScrollClubRef = useRef<boolean>(false)
+
+  useEffect(() => {
+    if (libroSeleccionado !== null || !restaurarScrollClubRef.current) return
+    restaurarScrollClubRef.current = false
+    const destinoY = scrollClubRef.current
+
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: destinoY, behavior: 'auto' })
+    })
+  }, [libroSeleccionado])
+  
 
   const [cargandoClubes, setCargandoClubes] = useState(true)
   const [cargandoLibros, setCargandoLibros] = useState(false)
@@ -646,24 +659,26 @@ export default function ClubesTab({
   }
 
   const abrirDetalleClub = (item: EjemplarClub) => {
-    const esMio = Boolean(item.propietario_id && item.propietario_id === userId)
-    setLibroSeleccionado({
-      ejemplarId: item.id,
-      estado: item.estado,
-      propietarioId: item.propietario_id ?? '',
-      propietarioNombre: item.propietario_nombre,
-      esPropio: esMio,
-      isbn: item.libros_catalogo.isbn,
-      titulo: item.libros_catalogo.titulo,
-      autor: item.libros_catalogo.autor,
-      portada_url: item.libros_catalogo.portada_url,
-      genero: item.libros_catalogo.genero,
-      sinopsis: item.libros_catalogo.sinopsis,
-      premios: item.libros_catalogo.premios,
-      clubId: clubActivo?.id || null,
-      clubNombre: clubActivo?.nombre || null,
-    })
-  }
+  scrollClubRef.current = window.scrollY
+  restaurarScrollClubRef.current = true
+  const esMio = Boolean(item.propietario_id && item.propietario_id === userId)
+  setLibroSeleccionado({
+    ejemplarId: item.id,
+    estado: item.estado,
+    propietarioId: item.propietario_id ?? '',
+    propietarioNombre: item.propietario_nombre,
+    esPropio: esMio,
+    isbn: item.libros_catalogo.isbn,
+    titulo: item.libros_catalogo.titulo,
+    autor: item.libros_catalogo.autor,
+    portada_url: item.libros_catalogo.portada_url,
+    genero: item.libros_catalogo.genero,
+    sinopsis: item.libros_catalogo.sinopsis,
+    premios: item.libros_catalogo.premios,
+    clubId: clubActivo?.id || null,
+    clubNombre: clubActivo?.nombre || null,
+  })
+}
 
   const librosBaseFiltrados = useMemo(() => {
     const termino = busqueda.trim().toLowerCase()
@@ -1488,10 +1503,7 @@ export default function ClubesTab({
 
       <LibroModal
         libro={libroSeleccionado}
-        onClose={() => {
-          setLibroSeleccionado(null)
-          if (clubActivo) cargarLibrosDelClub(clubActivo.id)
-        }}
+        onClose={() => setLibroSeleccionado(null)}
         onActualizado={() => clubActivo && cargarLibrosDelClub(clubActivo.id)}
       />
 

@@ -122,6 +122,18 @@ export default function AmigosTab({
   const [soloDisponibles, setSoloDisponibles] = useState(false)
   const [generoFiltro, setGeneroFiltro] = useState<string>('Todos')
   const [libroSeleccionado, setLibroSeleccionado] = useState<LibroDetalle | null>(null)
+  const scrollAmigosRef = useRef<number>(0)
+  const restaurarScrollAmigosRef = useRef<boolean>(false)
+
+  useEffect(() => {
+    if (libroSeleccionado !== null || !restaurarScrollAmigosRef.current) return
+    restaurarScrollAmigosRef.current = false
+    const destinoY = scrollAmigosRef.current
+
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: destinoY, behavior: 'auto' })
+    })
+  }, [libroSeleccionado])
 
   const [solicitandoId, setSolicitandoId] = useState<string | null>(null)
   const [ejemplaresSolicitados, setEjemplaresSolicitados] = useState<Set<string>>(new Set())
@@ -603,23 +615,25 @@ export default function AmigosTab({
   }
 
   const abrirDetalle = (item: EjemplarAmigo) => {
-    setLibroSeleccionado({
-      ejemplarId: item.id,
-      estado: item.estado,
-      propietarioId: item.propietario_id,
-      propietarioNombre: item.propietario_nombre,
-      esPropio: false,
-      isbn: item.libros_catalogo.isbn,
-      titulo: item.libros_catalogo.titulo,
-      autor: item.libros_catalogo.autor,
-      portada_url: item.libros_catalogo.portada_url,
-      genero: item.libros_catalogo.genero,
-      sinopsis: item.libros_catalogo.sinopsis,
-      premios: item.libros_catalogo.premios,
-      clubId: null,
-      clubNombre: null,
-    })
-  }
+  scrollAmigosRef.current = window.scrollY
+  restaurarScrollAmigosRef.current = true
+  setLibroSeleccionado({
+    ejemplarId: item.id,
+    estado: item.estado,
+    propietarioId: item.propietario_id,
+    propietarioNombre: item.propietario_nombre,
+    esPropio: false,
+    isbn: item.libros_catalogo.isbn,
+    titulo: item.libros_catalogo.titulo,
+    autor: item.libros_catalogo.autor,
+    portada_url: item.libros_catalogo.portada_url,
+    genero: item.libros_catalogo.genero,
+    sinopsis: item.libros_catalogo.sinopsis,
+    premios: item.libros_catalogo.premios,
+    clubId: null,
+    clubNombre: null,
+  })
+}
 
   const librosBaseFiltrados = useMemo(() => {
     const termino = busqueda.trim().toLowerCase()
@@ -1312,16 +1326,12 @@ export default function AmigosTab({
       )}
 
       <LibroModal
-        libro={libroSeleccionado}
-        onClose={() => {
-          setLibroSeleccionado(null)
-          cargarRedAmigos()
-          cargarMisSolicitudesActivas()
-        }}
-        onActualizado={() => {
-          cargarRedAmigos()
-          cargarMisSolicitudesActivas()
-        }}
+  libro={libroSeleccionado}
+  onClose={() => setLibroSeleccionado(null)}
+  onActualizado={() => {
+    cargarRedAmigos()
+    cargarMisSolicitudesActivas()
+  }}
       />
     </div>
   )

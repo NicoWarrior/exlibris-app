@@ -451,12 +451,15 @@ export default function Home() {
       }
 
       // Detectar el préstamo devuelto más reciente pendiente de valorar por el lector
+      const hace30Dias = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
+
       const [{ data: prestamosDevueltos }, { data: misResenasData }] = await Promise.all([
         supabase
           .from('prestamos')
           .select('id, ejemplar_id, club_id, fecha_devolucion_real, fecha_solicitud')
           .eq('lector_id', uid)
           .eq('estado', 'devuelto')
+          .gte('fecha_devolucion_real', hace30Dias)
           .order('fecha_devolucion_real', { ascending: false, nullsFirst: false })
           .order('fecha_solicitud', { ascending: false })
           .limit(10),
