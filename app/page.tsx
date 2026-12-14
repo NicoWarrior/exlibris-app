@@ -908,349 +908,339 @@ export default function Home() {
 
   if (!user) {
     return (
-      <main className="min-h-dvh flex flex-col items-center justify-center bg-[#F6F1E7] px-6 py-10 text-center">
-        <div className="max-w-md w-full bg-[#FFFDF9] p-8 rounded-3xl shadow-[0_12px_32px_-12px_rgba(68,53,35,0.14)] border border-[#E5DEC9] relative">
-          <div className="flex justify-end mb-3">
-            <SelectorIdioma />
-          </div>
-
-          <div className="w-20 h-20 rounded-full p-1.5 bg-[#F3ECE0] border border-[#DFD5C0] mx-auto mb-4 shadow-2xs flex items-center justify-center">
+      <main className="min-h-dvh bg-[#F6F1E7] text-[#231F1B]">
+        {/* Barra superior minimalista */}
+        <header className="max-w-5xl mx-auto px-5 pt-5 pb-2 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
             <img
               src="/logo.png"
               alt="Exlibris"
-              className="w-full h-full rounded-full object-cover"
+              className="w-9 h-9 rounded-full object-cover border border-[#DFD5C0] bg-[#F3ECE0] p-0.5"
             />
+            <span className="font-bold text-lg tracking-tight text-[#231F1B]">
+              Exlibris
+            </span>
           </div>
 
-          <h1 className="text-2xl font-bold tracking-tight text-[#231F1B] mb-1.5">
-            Exlibris
-          </h1>
-          <p className="text-[#5C5349] text-sm leading-relaxed mb-6">
-            {t.login.subtitulo}
-          </p>
-
-          <button
-            type="button"
-            onClick={handleLogin}
-            className="w-full py-3 px-4 bg-[#1F4D3B] hover:bg-[#173B2D] text-[#FFFDF9] font-medium rounded-xl shadow-xs transition flex items-center justify-center gap-3 cursor-pointer text-sm"
-          >
-            {t.login.continuarGoogle}
-          </button>
-
-          <div className="my-5 flex items-center gap-3 text-[11px] text-[#7D7267]">
-            <span className="h-px bg-[#E5DEC9] flex-1" />
-            <span>o con correo y contraseña</span>
-            <span className="h-px bg-[#E5DEC9] flex-1" />
-          </div>
-
-          <div className="grid grid-cols-2 gap-1 bg-[#F3ECE0] p-1 rounded-xl text-xs font-semibold mb-4">
-            <button
-              type="button"
-              onClick={() => {
-                setModoAuth('login')
-                setErrorAuth(null)
-                setMensajeAuth(null)
-              }}
-              className={`py-1.5 rounded-lg transition cursor-pointer ${
-                modoAuth === 'login'
-                  ? 'bg-white text-[#231F1B] shadow-2xs'
-                  : 'text-[#6B6156] hover:text-[#231F1B]'
-              }`}
+          <div className="flex items-center gap-3">
+            <a
+              href="#proposito"
+              className="hidden sm:inline text-xs font-medium text-[#5C5349] hover:text-[#1F4D3B] transition"
             >
-              Iniciar sesión
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setModoAuth('registro')
-                setErrorAuth(null)
-                setMensajeAuth(null)
-              }}
-              className={`py-1.5 rounded-lg transition cursor-pointer ${
-                modoAuth === 'registro'
-                  ? 'bg-white text-[#231F1B] shadow-2xs'
-                  : 'text-[#6B6156] hover:text-[#231F1B]'
-              }`}
-            >
-              Crear cuenta
-            </button>
+              {esEuskera ? 'Misioa eta balioak' : 'Misión y valores'}
+            </a>
+            <SelectorIdioma />
           </div>
+        </header>
 
-          <form onSubmit={handleSubmitEmailAuth} className="space-y-3 text-left">
-            <div>
-              <label htmlFor="auth-email" className="block text-xs font-medium text-[#4A4238] mb-1">
-                Correo electrónico
-              </label>
-              <input
-                id="auth-email"
-                type="email"
-                autoComplete="email"
-                required
-                value={emailAuth}
-                onChange={(e) => setEmailAuth(e.target.value)}
-                placeholder="tu@correo.com"
-                className="w-full px-3.5 py-2.5 bg-white border border-[#DCD2BE] rounded-xl text-xs text-[#231F1B] placeholder:text-[#9A8F82] focus:outline-none focus:border-[#1F4D3B]"
-              />
-            </div>
+        {/* Bloque principal: Acceso + Vídeo integrado sin tapar pantalla */}
+        <section className="max-w-5xl mx-auto px-5 pt-4 pb-12">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            {/* Columna izquierda: Propuesta + Login */}
+            <div className="lg:col-span-7 bg-[#FFFDF9] p-6 sm:p-8 rounded-3xl shadow-[0_12px_32px_-12px_rgba(68,53,35,0.12)] border border-[#E5DEC9]">
+              <span className="inline-block text-[11px] font-semibold uppercase tracking-wider text-[#1F4D3B] bg-[#1F4D3B]/10 px-3 py-1 rounded-full mb-3">
+                {esEuskera
+                  ? 'Gertuko liburutegi partekatua'
+                  : 'Biblioteca compartida de proximidad'}
+              </span>
 
-            <div>
-              <label
-                htmlFor="auth-password"
-                className="block text-xs font-medium text-[#4A4238] mb-1"
-              >
-                Contraseña
-              </label>
-              <input
-                id="auth-password"
-                type="password"
-                autoComplete={modoAuth === 'login' ? 'current-password' : 'new-password'}
-                required
-                minLength={6}
-                value={passwordAuth}
-                onChange={(e) => setPasswordAuth(e.target.value)}
-                placeholder={modoAuth === 'registro' ? 'Mínimo 6 caracteres' : '••••••••'}
-                className="w-full px-3.5 py-2.5 bg-white border border-[#DCD2BE] rounded-xl text-xs text-[#231F1B] placeholder:text-[#9A8F82] focus:outline-none focus:border-[#1F4D3B]"
-              />
-            </div>
-
-            {errorAuth && (
-              <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
-                {errorAuth}
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#231F1B] mb-2">
+                {esEuskera
+                  ? 'Zure liburuak, zure jendearen eskuetan'
+                  : 'Tus libros, en manos de tu gente'}
+              </h1>
+              <p className="text-[#5C5349] text-sm leading-relaxed mb-6">
+                {t.login.subtitulo}
               </p>
-            )}
 
-            {mensajeAuth && (
-              <p className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
-                {mensajeAuth}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={enviandoAuth}
-              className="w-full py-2.5 px-4 bg-[#231F1B] hover:bg-[#38312B] text-[#FFFDF9] font-medium rounded-xl text-xs transition cursor-pointer disabled:opacity-50"
-            >
-              {enviandoAuth
-                ? modoAuth === 'login'
-                  ? 'Entrando...'
-                  : 'Creando cuenta...'
-                : modoAuth === 'login'
-                ? 'Entrar con correo'
-                : 'Registrarme con correo'}
-            </button>
-
-            {modoAuth === 'login' && (
-              <div className="text-center pt-0.5">
-                <button
-                  type="button"
-                  onClick={handleResetPassword}
-                  disabled={enviandoAuth}
-                  className="text-[11px] text-[#5C5349] hover:text-[#1F4D3B] underline underline-offset-2 cursor-pointer disabled:opacity-50"
-                >
-                  ¿Has olvidado tu contraseña?
-                </button>
-              </div>
-            )}
-          </form>
-
-          <div className="mt-5 pt-4 border-t border-[#E5DEC9]/70 space-y-2.5">
-            <div>
               <button
                 type="button"
-                onClick={() => {
-                  setMostrarVideoPortada(false)
-                  setMostrarMisionVision(true)
-                }}
-                className="text-[11px] font-medium text-[#1F4D3B] hover:text-[#173B2D] underline underline-offset-2 cursor-pointer"
+                onClick={handleLogin}
+                className="w-full py-3 px-4 bg-[#1F4D3B] hover:bg-[#173B2D] text-[#FFFDF9] font-medium rounded-xl shadow-xs transition flex items-center justify-center gap-3 cursor-pointer text-sm"
               >
-                {esEuskera ? 'Misioa, ikuspegia eta balioak' : 'Misión, visión y valores'}
+                {t.login.continuarGoogle}
               </button>
-            </div>
 
-            <p className="text-[11px] text-[#7D7267] leading-relaxed">
-              {t.login.aceptoPre}
-              <Link
-                href="/privacidad"
-                className="text-[#1F4D3B] font-medium underline underline-offset-2 hover:text-[#173B2D] transition"
-              >
-                {t.login.terminosLink}
-              </Link>
-              {t.login.aceptoPost}
-            </p>
-          </div>
-        </div>
-
-        {mostrarVideoPortada && (
-          <div
-            className="fixed inset-0 z-50 bg-stone-950/75 backdrop-blur-xs flex items-center justify-center p-4"
-            onClick={() => setMostrarVideoPortada(false)}
-          >
-            <div
-              className="relative w-full max-w-[340px] bg-[#231F1B] rounded-3xl overflow-hidden shadow-2xl border border-[#E5DEC9]/30"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between px-3.5 py-2.5 bg-[#231F1B] text-[#FFFDF9]">
-                <span className="text-xs font-semibold tracking-tight">
-                  {esEuskera
-                    ? 'Exlibris · Zure apalategi partekatua'
-                    : 'Exlibris · Tu estantería compartida'}
+              <div className="my-5 flex items-center gap-3 text-[11px] text-[#7D7267]">
+                <span className="h-px bg-[#E5DEC9] flex-1" />
+                <span>
+                  {esEuskera ? 'edo posta eta pasahitzarekin' : 'o con correo y contraseña'}
                 </span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setVideoSilenciado((prev) => !prev)}
-                    className="px-2 py-1 rounded-lg text-[11px] bg-white/10 hover:bg-white/20 transition cursor-pointer"
-                  >
-                    {videoSilenciado
-                      ? esEuskera
-                        ? 'Audioa aktibatu'
-                        : 'Activar audio'
-                      : esEuskera
-                      ? 'Mututu'
-                      : 'Silenciar'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMostrarVideoPortada(false)}
-                    aria-label={esEuskera ? 'Bideoa itxi' : 'Cerrar vídeo'}
-                    className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
+                <span className="h-px bg-[#E5DEC9] flex-1" />
               </div>
 
-              <video
-                key={esEuskera ? 'video-eu' : 'video-es'}
-                src={esEuskera ? '/promo-exlibris-eu.mp4' : '/promo-exlibris.mp4'}
-                autoPlay
-                muted={videoSilenciado}
-                loop
-                playsInline
-                preload="metadata"
-                className="w-full max-h-[72vh] object-cover bg-black"
-              />
-            </div>
-          </div>
-        )}
-
-        {mostrarMisionVision && (
-          <div
-            className="fixed inset-0 z-[60] bg-stone-950/65 backdrop-blur-xs flex items-center justify-center p-4"
-            onClick={() => setMostrarMisionVision(false)}
-          >
-            <div
-              className="relative w-full max-w-lg max-h-[85vh] overflow-y-auto bg-[#FFFDF9] text-[#231F1B] rounded-3xl p-6 shadow-2xl border border-[#E5DEC9] text-left"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#E5DEC9]">
-                <div>
-                  <h2 className="text-lg font-bold tracking-tight text-[#231F1B]">
-                    {esEuskera ? 'Misioa, ikuspegia eta balioak' : 'Misión, visión y valores'}
-                  </h2>
-                  <p className="text-xs text-[#6B6156] mt-0.5">
-                    {esEuskera
-                      ? 'Zergatik dagoen Exlibris eta zein irizpidek gidatzen duen plataforma.'
-                      : 'Por qué existe Exlibris y qué criterio guía la plataforma.'}
-                  </p>
-                </div>
+              <div className="grid grid-cols-2 gap-1 bg-[#F3ECE0] p-1 rounded-xl text-xs font-semibold mb-4">
                 <button
                   type="button"
-                  onClick={() => setMostrarMisionVision(false)}
-                  aria-label={esEuskera ? 'Itxi' : 'Cerrar'}
-                  className="p-1.5 rounded-xl text-[#5C5349] hover:bg-[#F3ECE0] transition cursor-pointer shrink-0"
+                  onClick={() => {
+                    setModoAuth('login')
+                    setErrorAuth(null)
+                    setMensajeAuth(null)
+                  }}
+                  className={`py-1.5 rounded-lg transition cursor-pointer ${
+                    modoAuth === 'login'
+                      ? 'bg-white text-[#231F1B] shadow-2xs'
+                      : 'text-[#6B6156] hover:text-[#231F1B]'
+                  }`}
                 >
-                  <X className="w-4 h-4" />
+                  {esEuskera ? 'Saioa hasi' : 'Iniciar sesión'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModoAuth('registro')
+                    setErrorAuth(null)
+                    setMensajeAuth(null)
+                  }}
+                  className={`py-1.5 rounded-lg transition cursor-pointer ${
+                    modoAuth === 'registro'
+                      ? 'bg-white text-[#231F1B] shadow-2xs'
+                      : 'text-[#6B6156] hover:text-[#231F1B]'
+                  }`}
+                >
+                  {esEuskera ? 'Kontua sortu' : 'Crear cuenta'}
                 </button>
               </div>
 
-              <div className="space-y-4 mt-4 text-xs leading-relaxed text-[#4A4238]">
-                <section className="bg-[#F6F1E7] border border-[#E5DEC9] rounded-2xl p-4">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#1F4D3B] mb-1">
-                    {esEuskera ? 'Misioa' : 'Misión'}
-                  </h3>
-                  <p>
-                    {esEuskera
-                      ? 'Apal pribatuak liburutegi bizi eta partekatu bilakatzea, liburu fisikoak lagunen, irakurketa-kluben eta auzokideen artean konfiantzaz ibili daitezen erraztuz.'
-                      : 'Convertir las estanterías privadas en bibliotecas vivas y compartidas, facilitando que los libros físicos circulen con confianza entre amigos, clubes de lectura y vecinos.'}
-                  </p>
-                </section>
+              <form onSubmit={handleSubmitEmailAuth} className="space-y-3 text-left">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="auth-email"
+                      className="block text-xs font-medium text-[#4A4238] mb-1"
+                    >
+                      {esEuskera ? 'Posta elektronikoa' : 'Correo electrónico'}
+                    </label>
+                    <input
+                      id="auth-email"
+                      type="email"
+                      autoComplete="email"
+                      required
+                      value={emailAuth}
+                      onChange={(e) => setEmailAuth(e.target.value)}
+                      placeholder="tu@correo.com"
+                      className="w-full px-3.5 py-2.5 bg-white border border-[#DCD2BE] rounded-xl text-xs text-[#231F1B] placeholder:text-[#9A8F82] focus:outline-none focus:border-[#1F4D3B]"
+                    />
+                  </div>
 
-                <section className="bg-[#F6F1E7] border border-[#E5DEC9] rounded-2xl p-4">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#1F4D3B] mb-1">
-                    {esEuskera ? 'Ikuspegia' : 'Visión'}
-                  </h3>
-                  <p>
-                    {esEuskera
-                      ? 'Gertuko irakurketa-sare erreferentziala izatea, auzo eta komunitate bakoitzak inguruan zer irakurtzen den deskubritu dezan, aleak marruskadurarik gabe partekatu eta tokiko kultura bizirik mantendu dezan.'
-                      : 'Ser la red de lectura de proximidad de referencia, donde cada barrio y cada comunidad pueda descubrir qué se está leyendo a su alrededor, compartir ejemplares sin fricciones y mantener viva la cultura local.'}
-                  </p>
-                </section>
+                  <div>
+                    <label
+                      htmlFor="auth-password"
+                      className="block text-xs font-medium text-[#4A4238] mb-1"
+                    >
+                      {esEuskera ? 'Pasahitza' : 'Contraseña'}
+                    </label>
+                    <input
+                      id="auth-password"
+                      type="password"
+                      autoComplete={modoAuth === 'login' ? 'current-password' : 'new-password'}
+                      required
+                      minLength={6}
+                      value={passwordAuth}
+                      onChange={(e) => setPasswordAuth(e.target.value)}
+                      placeholder={modoAuth === 'registro' ? 'Mínimo 6 caracteres' : '••••••••'}
+                      className="w-full px-3.5 py-2.5 bg-white border border-[#DCD2BE] rounded-xl text-xs text-[#231F1B] placeholder:text-[#9A8F82] focus:outline-none focus:border-[#1F4D3B]"
+                    />
+                  </div>
+                </div>
 
-                <section className="space-y-2.5 pt-1">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#1F4D3B]">
-                    {esEuskera ? 'Balioak' : 'Valores'}
-                  </h3>
-                  {esEuskera ? (
-                    <ul className="space-y-2 list-disc pl-4">
-                      <li>
-                        <strong className="text-[#231F1B]">Konfiantza anonimotasunaren aurrean:</strong>{' '}
-                        benetako loturak lehenesten ditugu —lagunak, klubak eta gertutasuna— profil
-                        anonimoen aurrean.
-                      </li>
-                      <li>
-                        <strong className="text-[#231F1B]">Liburua objektu bizitzat:</strong> ez doa
-                        salerosketaz, baizik eta mailegatzeaz, gomendatzeaz eta itzultzeaz, ale bakoitzak
-                        irakurketak pilatu ditzan.
-                      </li>
-                      <li>
-                        <strong className="text-[#231F1B]">Gertutasuna eta kultura-errotzea:</strong>{' '}
-                        tokiko ehunaren, gertuko literatura-agendaren eta euskara zein gaztelania
-                        bezalako hizkuntzen errespetuaren alde egiten dugu.
-                      </li>
-                      <li>
-                        <strong className="text-[#231F1B]">Sinpletasuna zaratarik gabe:</strong>{' '}
-                        katalogatzeko eta mailegatzeko tresna azkarrak, algoritmo adiktiborik eta
-                        erakusleiho-metrikarik gabe.
-                      </li>
-                      <li>
-                        <strong className="text-[#231F1B]">Jasangarritasun praktikoa:</strong> etxean
-                        inprimatuta dauden liburuei bizitza gehiago ematea, inertziaz pilatu edo erosi
-                        aurretik.
-                      </li>
-                    </ul>
-                  ) : (
-                    <ul className="space-y-2 list-disc pl-4">
-                      <li>
-                        <strong className="text-[#231F1B]">Confianza frente a anonimato:</strong>{' '}
-                        priorizamos vínculos reales —amigos, clubes y cercanía— frente a perfiles anónimos.
-                      </li>
-                      <li>
-                        <strong className="text-[#231F1B]">El libro como objeto vivo:</strong> no va de
-                        compraventa, sino de prestar, recomendar y devolver para que cada ejemplar sume
-                        lecturas.
-                      </li>
-                      <li>
-                        <strong className="text-[#231F1B]">Proximidad y arraigo cultural:</strong>{' '}
-                        apostamos por el tejido local, la agenda literaria cercana y el respeto a
-                        lenguas como el euskera y el castellano.
-                      </li>
-                      <li>
-                        <strong className="text-[#231F1B]">Sencillez sin ruido:</strong> herramientas
-                        rápidas para catalogar y prestar, sin algoritmos adictivos ni métricas de
-                        escaparate.
-                      </li>
-                      <li>
-                        <strong className="text-[#231F1B]">Sostenibilidad práctica:</strong> dar más vida
-                        a los libros ya impresos en casa antes de acumular o comprar por inercia.
-                      </li>
-                    </ul>
+                {errorAuth && (
+                  <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+                    {errorAuth}
+                  </p>
+                )}
+
+                {mensajeAuth && (
+                  <p className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
+                    {mensajeAuth}
+                  </p>
+                )}
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+                  <button
+                    type="submit"
+                    disabled={enviandoAuth}
+                    className="w-full sm:w-auto flex-1 py-2.5 px-5 bg-[#231F1B] hover:bg-[#38312B] text-[#FFFDF9] font-medium rounded-xl text-xs transition cursor-pointer disabled:opacity-50"
+                  >
+                    {enviandoAuth
+                      ? modoAuth === 'login'
+                        ? 'Entrando...'
+                        : 'Creando cuenta...'
+                      : modoAuth === 'login'
+                      ? 'Entrar con correo'
+                      : 'Registrarme con correo'}
+                  </button>
+
+                  {modoAuth === 'login' && (
+                    <button
+                      type="button"
+                      onClick={handleResetPassword}
+                      disabled={enviandoAuth}
+                      className="text-[11px] text-[#5C5349] hover:text-[#1F4D3B] underline underline-offset-2 cursor-pointer disabled:opacity-50 text-center sm:text-right"
+                    >
+                      ¿Has olvidado tu contraseña?
+                    </button>
                   )}
-                </section>
+                </div>
+              </form>
+
+              <p className="mt-5 pt-4 border-t border-[#E5DEC9]/70 text-[11px] text-[#7D7267] leading-relaxed">
+                {t.login.aceptoPre}
+                <Link
+                  href="/privacidad"
+                  className="text-[#1F4D3B] font-medium underline underline-offset-2 hover:text-[#173B2D] transition"
+                >
+                  {t.login.terminosLink}
+                </Link>
+                {t.login.aceptoPost}
+              </p>
+            </div>
+
+            {/* Columna derecha: Vídeo integrado con control de sonido bien visible */}
+            <div className="lg:col-span-5 flex flex-col items-center">
+              <div className="relative w-full max-w-[300px] bg-[#231F1B] rounded-3xl overflow-hidden shadow-xl border border-[#DFD5C0]">
+                <video
+                  key={esEuskera ? 'video-eu' : 'video-es'}
+                  src={esEuskera ? '/promo-exlibris-eu.mp4' : '/promo-exlibris.mp4'}
+                  autoPlay
+                  muted={videoSilenciado}
+                  loop
+                  playsInline
+                  preload="metadata"
+                  className="w-full aspect-[9/16] max-h-[470px] object-cover bg-black"
+                />
+
+                <button
+                  type="button"
+                  onClick={() => setVideoSilenciado((prev) => !prev)}
+                  className="absolute bottom-3 left-3 right-3 py-2 px-3 rounded-xl text-xs font-semibold bg-[#231F1B]/85 hover:bg-[#231F1B] text-[#FFFDF9] backdrop-blur-xs border border-white/15 transition cursor-pointer flex items-center justify-center gap-2 shadow-md"
+                >
+                  <span>
+                    {videoSilenciado
+                      ? esEuskera
+                        ? '🔊 Entzun aurkezpena'
+                        : '🔊 Escuchar presentación'
+                      : esEuskera
+                      ? '🔇 Mututu bideoa'
+                      : '🔇 Silenciar vídeo'}
+                  </span>
+                </button>
               </div>
             </div>
           </div>
-        )}
+        </section>
+
+        {/* Sección visible directamente: Misión, Visión y Valores */}
+        <section
+          id="proposito"
+          className="border-t border-[#E5DEC9] bg-[#FFFDF9]/80 py-12 px-5"
+        >
+          <div className="max-w-5xl mx-auto space-y-8">
+            <div className="max-w-2xl">
+              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#231F1B]">
+                {esEuskera ? 'Misioa, ikuspegia eta balioak' : 'Misión, visión y valores'}
+              </h2>
+              <p className="text-xs sm:text-sm text-[#5C5349] mt-1">
+                {esEuskera
+                  ? 'Zergatik dagoen Exlibris eta zein irizpidek gidatzen duen plataforma.'
+                  : 'Por qué existe Exlibris y qué criterio guía la plataforma.'}
+              </p>
+            </div>
+
+            {/* Misión y Visión lado a lado */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="bg-[#F6F1E7] border border-[#E5DEC9] rounded-2xl p-5">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#1F4D3B]">
+                  {esEuskera ? 'Misioa' : 'Misión'}
+                </span>
+                <p className="text-xs sm:text-sm leading-relaxed text-[#3A332B] mt-2">
+                  {esEuskera
+                    ? 'Apal pribatuak liburutegi bizi eta partekatu bilakatzea, liburu fisikoak lagunen, irakurketa-kluben eta auzokideen artean konfiantzaz ibili daitezen erraztuz.'
+                    : 'Convertir las estanterías privadas en bibliotecas vivas y compartidas, facilitando que los libros físicos circulen con confianza entre amigos, clubes de lectura y vecinos.'}
+                </p>
+              </div>
+
+              <div className="bg-[#F6F1E7] border border-[#E5DEC9] rounded-2xl p-5">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#1F4D3B]">
+                  {esEuskera ? 'Ikuspegia' : 'Visión'}
+                </span>
+                <p className="text-xs sm:text-sm leading-relaxed text-[#3A332B] mt-2">
+                  {esEuskera
+                    ? 'Gertuko irakurketa-sare erreferentziala izatea, auzo eta komunitate bakoitzak inguruan zer irakurtzen den deskubritu dezan, aleak marruskadurarik gabe partekatu eta tokiko kultura bizirik mantendu dezan.'
+                    : 'Ser la red de lectura de proximidad de referencia, donde cada barrio y cada comunidad pueda descubrir qué se está leyendo a su alrededor, compartir ejemplares sin fricciones y mantener viva la cultura local.'}
+                </p>
+              </div>
+            </div>
+
+            {/* Valores en tarjetas claras */}
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[#1F4D3B] mb-3">
+                {esEuskera ? 'Gure balioak' : 'Nuestros valores'}
+              </h3>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                {(esEuskera
+                  ? [
+                      {
+                        titulo: 'Konfiantza anonimotasunaren aurrean',
+                        desc: 'Benetako loturak lehenesten ditugu —lagunak, klubak eta gertutasuna— profil anonimoen aurrean.',
+                      },
+                      {
+                        titulo: 'Liburua objektu bizitzat',
+                        desc: 'Ez doa salerosketaz, baizik eta mailegatzeaz, gomendatzeaz eta itzultzeaz, ale bakoitzak irakurketak pilatu ditzan.',
+                      },
+                      {
+                        titulo: 'Gertutasuna eta kultura-errotzea',
+                        desc: 'Tokiko ehunaren, gertuko literatura-agendaren eta euskara zein gaztelania bezalako hizkuntzen errespetuaren alde egiten dugu.',
+                      },
+                      {
+                        titulo: 'Sinpletasuna zaratarik gabe',
+                        desc: 'Katalogatzeko eta mailegatzeko tresna azkarrak, algoritmo adiktiborik eta erakusleiho-metrikarik gabe.',
+                      },
+                      {
+                        titulo: 'Jasangarritasun praktikoa',
+                        desc: 'Etxean inprimatuta dauden liburuei bizitza gehiago ematea, inertziaz pilatu edo erosi aurretik.',
+                      },
+                    ]
+                  : [
+                      {
+                        titulo: 'Confianza frente a anonimato',
+                        desc: 'Priorizamos vínculos reales —amigos, clubes y cercanía— frente a perfiles anónimos.',
+                      },
+                      {
+                        titulo: 'El libro como objeto vivo',
+                        desc: 'No va de compraventa, sino de prestar, recomendar y devolver para que cada ejemplar sume lecturas.',
+                      },
+                      {
+                        titulo: 'Proximidad y arraigo cultural',
+                        desc: 'Apostamos por el tejido local, la agenda literaria cercana y el respeto a lenguas como el euskera y el castellano.',
+                      },
+                      {
+                        titulo: 'Sencillez sin ruido',
+                        desc: 'Herramientas rápidas para catalogar y prestar, sin algoritmos adictivos ni métricas de escaparate.',
+                      },
+                      {
+                        titulo: 'Sostenibilidad práctica',
+                        desc: 'Dar más vida a los libros ya impresos en casa antes de acumular o comprar por inercia.',
+                      },
+                    ]
+                ).map((valor) => (
+                  <div
+                    key={valor.titulo}
+                    className="bg-white border border-[#E5DEC9] rounded-2xl p-4 shadow-2xs"
+                  >
+                    <h4 className="text-xs font-bold text-[#231F1B] mb-1">
+                      {valor.titulo}
+                    </h4>
+                    <p className="text-xs text-[#5C5349] leading-relaxed">
+                      {valor.desc}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
       </main>
     )
   }
