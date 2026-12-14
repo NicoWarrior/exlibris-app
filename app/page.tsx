@@ -1,6 +1,6 @@
 'use client'
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
+import {FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import type { User } from '@supabase/supabase-js'
 import { createClient } from '@/utils/supabase/client'
@@ -123,6 +123,9 @@ export default function Home() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [menuAbierto])
 
+  const scrollPosicionRef = useRef<number>(0)
+  const restaurarScrollPendienteRef = useRef<boolean>(false)
+
   useEffect(() => {
     if (user || !mostrarVideoPortada) return
     const onKeyDown = (e: KeyboardEvent) => {
@@ -131,6 +134,8 @@ export default function Home() {
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [user, mostrarVideoPortada])
+
+  
 
   const { t, idioma } = useIdioma()
   const esEuskera = idioma === 'eu'
@@ -182,6 +187,16 @@ export default function Home() {
   const [verGuiaManual, setVerGuiaManual] = useState(false)
   const [codigoAmigoPendiente, setCodigoAmigoPendiente] = useState<string | null>(null)
   const [codigoClubPendiente, setCodigoClubPendiente] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (libroSeleccionado !== null || !restaurarScrollPendienteRef.current) return
+    restaurarScrollPendienteRef.current = false
+    const destinoY = scrollPosicionRef.current
+
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: destinoY, behavior: 'auto' })
+    })
+  }, [libroSeleccionado])
 
   // 1. Capturar ?unirse= y ?amigo= de la URL y persistir en sessionStorage
   useEffect(() => {
@@ -518,18 +533,20 @@ export default function Home() {
   )
 
   const abrirValoracionDesdeBanner = (item: PrestamoDevueltoPendiente) => {
-    setLibroSeleccionado({
-      esPropio: false,
-      clubId: item.clubId || null,
-      isbn: item.isbn,
-      titulo: item.titulo,
-      autor: item.autor,
-      portada_url: item.portada_url,
-      genero: item.genero,
-      sinopsis: item.sinopsis,
-      premios: item.premios,
-    })
-  }
+  scrollPosicionRef.current = window.scrollY
+  restaurarScrollPendienteRef.current = true
+  setLibroSeleccionado({
+    esPropio: false,
+    clubId: item.clubId || null,
+    isbn: item.isbn,
+    titulo: item.titulo,
+    autor: item.autor,
+    portada_url: item.portada_url,
+    genero: item.genero,
+    sinopsis: item.sinopsis,
+    premios: item.premios,
+  })
+}
 
   const descartarBannerResena = (prestamoId: string) => {
     if (user?.id && typeof window !== 'undefined') {
@@ -816,61 +833,67 @@ export default function Home() {
   }
 
   const abrirDetalleLibro = (item: LibroEstanteria) => {
-    setLibroSeleccionado({
-      ejemplarId: item.id,
-      estado: item.estado,
-      visible_local: Boolean(item.visible_local),
-      visible_amigos: Boolean(item.visible_amigos),
-      propietarioNombre: aliasUsuario || t.libroModal.tuNombre,
-      esPropio: true,
-      isbn: item.libros_catalogo.isbn,
-      titulo: item.libros_catalogo.titulo,
-      autor: item.libros_catalogo.autor,
-      portada_url: item.libros_catalogo.portada_url,
-      genero: item.libros_catalogo.genero,
-      sinopsis: item.libros_catalogo.sinopsis,
-      premios: item.libros_catalogo.premios,
-    })
-  }
+  scrollPosicionRef.current = window.scrollY
+  restaurarScrollPendienteRef.current = true
+  setLibroSeleccionado({
+    ejemplarId: item.id,
+    estado: item.estado,
+    visible_local: Boolean(item.visible_local),
+    visible_amigos: Boolean(item.visible_amigos),
+    propietarioNombre: aliasUsuario || t.libroModal.tuNombre,
+    esPropio: true,
+    isbn: item.libros_catalogo.isbn,
+    titulo: item.libros_catalogo.titulo,
+    autor: item.libros_catalogo.autor,
+    portada_url: item.libros_catalogo.portada_url,
+    genero: item.libros_catalogo.genero,
+    sinopsis: item.libros_catalogo.sinopsis,
+    premios: item.libros_catalogo.premios,
+  })
+}
 
   const abrirDetalleLeido = (item: LibroLeidoItem) => {
-    const propioCoincidente = misLibros.find((m) => m.libros_catalogo.isbn === item.isbn)
-    if (propioCoincidente) {
-      abrirDetalleLibro(propioCoincidente)
-      return
-    }
-    setLibroSeleccionado({
-      esPropio: false,
-      isbn: item.catalogo.isbn,
-      titulo: item.catalogo.titulo,
-      autor: item.catalogo.autor,
-      portada_url: item.catalogo.portada_url,
-      genero: item.catalogo.genero,
-      sinopsis: item.catalogo.sinopsis,
-      premios: item.catalogo.premios,
-    })
+  const propioCoincidente = misLibros.find((m) => m.libros_catalogo.isbn === item.isbn)
+  if (propioCoincidente) {
+    abrirDetalleLibro(propioCoincidente)
+    return
   }
+  scrollPosicionRef.current = window.scrollY
+  restaurarScrollPendienteRef.current = true
+  setLibroSeleccionado({
+    esPropio: false,
+    isbn: item.catalogo.isbn,
+    titulo: item.catalogo.titulo,
+    autor: item.catalogo.autor,
+    portada_url: item.catalogo.portada_url,
+    genero: item.catalogo.genero,
+    sinopsis: item.catalogo.sinopsis,
+    premios: item.catalogo.premios,
+  })
+}
 
   const handleSeleccionarDesdeRanking = (seleccion: SeleccionLibroRanking) => {
-    const ejemplarDisponible =
-      seleccion.ejemplaresClub.find((e) => e.estado === 'disponible') ||
-      seleccion.ejemplaresClub[0]
+  const ejemplarDisponible =
+    seleccion.ejemplaresClub.find((e) => e.estado === 'disponible') ||
+    seleccion.ejemplaresClub[0]
 
-    setLibroSeleccionado({
-      ejemplarId: ejemplarDisponible?.id,
-      estado: ejemplarDisponible?.estado || 'disponible',
-      propietarioNombre: ejemplarDisponible?.propietario_nombre || '',
-      esPropio: false,
-      isbn: seleccion.isbn,
-      titulo: seleccion.titulo,
-      autor: seleccion.autor,
-      portada_url: seleccion.portada_url,
-      genero: seleccion.genero,
-      sinopsis: seleccion.sinopsis,
-      premios: seleccion.premios,
-      ejemplaresClub: seleccion.ejemplaresClub,
-    })
-  }
+  scrollPosicionRef.current = window.scrollY
+  restaurarScrollPendienteRef.current = true
+  setLibroSeleccionado({
+    ejemplarId: ejemplarDisponible?.id,
+    estado: ejemplarDisponible?.estado || 'disponible',
+    propietarioNombre: ejemplarDisponible?.propietario_nombre || '',
+    esPropio: false,
+    isbn: seleccion.isbn,
+    titulo: seleccion.titulo,
+    autor: seleccion.autor,
+    portada_url: seleccion.portada_url,
+    genero: seleccion.genero,
+    sinopsis: seleccion.sinopsis,
+    premios: seleccion.premios,
+    ejemplaresClub: seleccion.ejemplaresClub,
+  })
+}
 
   if (loading) {
     return (
