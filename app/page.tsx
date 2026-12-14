@@ -18,7 +18,6 @@ import PortadaLibro from '@/components/PortadaLibro'
 import InstalarAppBanner from '@/components/InstalarAppBanner'
 import TourGuia from '@/components/TourGuia'
 import CompartirEstanteriaModal from '@/components/CompartirEstanteriaModal'
-import ExplorarLocalTab from '@/components/ExplorarLocalTab'
 import TablonEventosTab from '@/components/TablonEventosTab'
 import {
   ArrowLeftRight,
@@ -46,11 +45,12 @@ import {
   X,
   QrCode,
   Megaphone,
-
+  Star,
 } from 'lucide-react'
 
 const STORAGE_KEY_CLUB = 'exlibris_codigo_club_pendiente'
 const STORAGE_KEY_AMIGO = 'exlibris_codigo_amigo_pendiente'
+const STORAGE_KEY_RESENAS_DESCARTADAS = 'exlibris_resenas_descartadas'
 
 type TabPrincipal = 'estanteria' | 'rankings' | 'comparte' | 'prestamos' | 'tablon'
 
@@ -92,12 +92,27 @@ interface LibroLeidoItem {
   catalogo: CatalogoLibro
 }
 
+interface PrestamoDevueltoPendiente {
+  prestamoId: string
+  isbn: string
+  titulo: string
+  autor: string
+  portada_url: string
+  genero?: string | null
+  sinopsis?: string | null
+  premios?: string | null
+  clubId?: string | null
+}
+
 export default function Home() {
   const [menuAbierto, setMenuAbierto] = useState(false)
   const [user, setUser] = useState<User | null>(null)
   const [mostrarVideoPortada, setMostrarVideoPortada] = useState(true)
   const [videoSilenciado, setVideoSilenciado] = useState(true)
   const [mostrarMisionVision, setMostrarMisionVision] = useState(false)
+
+  const [prestamoPendienteResena, setPrestamoPendienteResena] =
+    useState<PrestamoDevueltoPendiente | null>(null)
 
   useEffect(() => {
     if (!menuAbierto) return
@@ -419,9 +434,121 @@ export default function Home() {
       } else {
         setLibrosLeidos([])
       }
+
+      // Detectar el préstamo devuelto más reciente pendiente de valorar por el lector
+      const [{ data: prestamosDevueltos }, { data: misResenasData }] = await Promise.all([
+        supabase
+          .from('prestamos')
+          .select('id, ejemplar_id, club_id, fecha_devolucion_real, fecha_solicitud')
+          .eq('lector_id', uid)
+          .eq('estado', 'devuelto')
+          .order('fecha_devolucion_real', { ascending: false, nullsFirst: false })
+          .order('fecha_solicitud', { ascending: false })
+          .limit(10),
+        supabase.from('resenas_libro').select('isbn').eq('usuario_id', uid),
+      ])
+
+      const isbnsYaResenados = new Set(
+        (misResenasData || []).map((r) => r.isbn).filter(Boolean)
+      )
+
+      let descartadosSet = new Set<string>()
+      if (typeof window !== 'undefined') {
+        try {
+          const raw = window.localStorage.getItem(
+            `${STORAGE_KEY_RESENAS_DESCARTADAS}_${uid}`
+          )
+          const parsed = raw ? (JSON.parse(raw) as string[]) : []
+          descartadosSet = new Set(parsed)
+        } catch {
+          descartadosSet = new Set()
+        }
+      }
+
+      const candidatosDevueltos = (prestamosDevueltos || []).filter(
+        (pr) => !descartadosSet.has(pr.id) && Boolean(pr.ejemplar_id)
+      )
+
+      if (candidatosDevueltos.length === 0) {
+        setPrestamoPendienteResena(null)
+      } else {
+        const ejIdsDev = Array.from(
+          new Set(candidatosDevueltos.map((pr) => pr.ejemplar_id))
+        )
+        const { data: ejDevData } = await supabase
+          .from('ejemplares')
+          .select('id, isbn')
+          .in('id', ejIdsDev)
+
+        const mapaEjIsbn = new Map<string, string>()
+        ;(ejDevData || []).forEach((ej) => {
+          if (ej.id && ej.isbn) mapaEjIsbn.set(ej.id, ej.isbn)
+        })
+
+        const primerPendiente = candidatosDevueltos.find((pr) => {
+          const isbn = mapaEjIsbn.get(pr.ejemplar_id)
+          return Boolean(isbn && !isbnsYaResenados.has(isbn))
+        })
+
+        if (!primerPendiente) {
+          setPrestamoPendienteResena(null)
+        } else {
+          const isbnPendiente = mapaEjIsbn.get(primerPendiente.ejemplar_id)!
+          const { data: catPendiente } = await supabase
+            .from('libros_catalogo')
+            .select('isbn, titulo, autor, portada_url, genero, sinopsis, premios')
+            .eq('isbn', isbnPendiente)
+            .maybeSingle()
+
+          setPrestamoPendienteResena({
+            prestamoId: primerPendiente.id,
+            isbn: isbnPendiente,
+            titulo: catPendiente?.titulo || `ISBN: ${isbnPendiente}`,
+            autor: catPendiente?.autor || t.estanteria.sinDatosCatalogo,
+            portada_url: catPendiente?.portada_url || '',
+            genero: catPendiente?.genero,
+            sinopsis: catPendiente?.sinopsis,
+            premios: catPendiente?.premios,
+            clubId: primerPendiente.club_id,
+          })
+        }
+      }
     },
     [supabase, t.estanteria.sinDatosCatalogo, locale]
   )
+
+  const abrirValoracionDesdeBanner = (item: PrestamoDevueltoPendiente) => {
+    setLibroSeleccionado({
+      esPropio: false,
+      clubId: item.clubId || null,
+      isbn: item.isbn,
+      titulo: item.titulo,
+      autor: item.autor,
+      portada_url: item.portada_url,
+      genero: item.genero,
+      sinopsis: item.sinopsis,
+      premios: item.premios,
+    })
+  }
+
+  const descartarBannerResena = (prestamoId: string) => {
+    if (user?.id && typeof window !== 'undefined') {
+      try {
+        const clave = `${STORAGE_KEY_RESENAS_DESCARTADAS}_${user.id}`
+        const raw = window.localStorage.getItem(clave)
+        const actual = raw ? (JSON.parse(raw) as string[]) : []
+        if (!actual.includes(prestamoId)) {
+          actual.push(prestamoId)
+          window.localStorage.setItem(clave, JSON.stringify(actual))
+        }
+      } catch {
+        // Ignorar errores de almacenamiento local
+      }
+    }
+    setPrestamoPendienteResena((prev) =>
+      prev?.prestamoId === prestamoId ? null : prev
+    )
+  }
 
   const eliminarDeseo = async (deseoId: string) => {
     const { error } = await supabase.from('lista_deseos').delete().eq('id', deseoId)
@@ -685,6 +812,7 @@ export default function Home() {
     setMisLibros([])
     setListaDeseos([])
     setLibrosLeidos([])
+    setPrestamoPendienteResena(null)
   }
 
   const abrirDetalleLibro = (item: LibroEstanteria) => {
@@ -1232,6 +1360,53 @@ export default function Home() {
 
       <main className="flex-1 max-w-3xl w-full mx-auto px-4 pt-5 [padding-bottom:calc(env(safe-area-inset-bottom)+6rem)]">
         <InstalarAppBanner />
+
+        {prestamoPendienteResena && (
+          <div className="mb-4 bg-amber-50/90 border border-amber-200 rounded-2xl p-3.5 shadow-2xs flex items-center gap-3">
+            <div className="w-10 h-14 rounded-lg overflow-hidden bg-stone-100 border border-amber-200/70 shrink-0">
+              <PortadaLibro
+                src={prestamoPendienteResena.portada_url}
+                alt={prestamoPendienteResena.titulo}
+                isbn={prestamoPendienteResena.isbn}
+                compacto
+              />
+            </div>
+
+            <div className="flex-1 min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-amber-800">
+                {esEuskera ? 'Liburua itzulita' : 'Libro devuelto'}
+              </p>
+              <p className="text-xs font-bold text-stone-900 truncate">
+                {prestamoPendienteResena.titulo}
+              </p>
+              <p className="text-[11px] text-stone-600 line-clamp-1">
+                {esEuskera
+                  ? 'Zer iruditu zaizu? Utzi zure izar-balorazioa eta iruzkina.'
+                  : '¿Qué te pareció? Deja tu puntuación y comentario para otros lectores.'}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => abrirValoracionDesdeBanner(prestamoPendienteResena)}
+                className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition shadow-2xs"
+              >
+                <Star className="w-3.5 h-3.5 fill-white text-white" />
+                <span>{esEuskera ? 'Baloratu' : 'Valorar'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => descartarBannerResena(prestamoPendienteResena.prestamoId)}
+                aria-label={esEuskera ? 'Ezkutatu abisua' : 'Ocultar aviso'}
+                className="p-1.5 text-stone-400 hover:text-stone-700 hover:bg-amber-100/70 rounded-lg cursor-pointer transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
 
         {tab === 'estanteria' && (
           <>
@@ -1802,7 +1977,7 @@ export default function Home() {
         )}
 
         {tab === 'tablon' && (
-        <TablonEventosTab onClose={() => setTab('estanteria')} />
+          <TablonEventosTab onClose={() => setTab('estanteria')} />
         )}
       </main>
 
