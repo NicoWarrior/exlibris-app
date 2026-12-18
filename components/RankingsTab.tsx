@@ -24,6 +24,7 @@ type CriterioRanking = 'destacados' | 'novedades' | 'en_clubes'
 
 interface CatalogoItem {
   isbn: string
+  isbnOriginal: string
   titulo: string
   autor: string
   portada_url: string | null
@@ -71,6 +72,10 @@ const ETIQUETAS_EUSKERA_CONOCIDAS = [
   'vasco',
   'euskara',
 ]
+
+function normalizarIsbn(isbn: string | null | undefined): string {
+  return (isbn || '').replace(/[^0-9Xx]/g, '').toUpperCase()
+}
 
 function detectarIdiomaLibro(libro: CatalogoItem): 'eu' | 'es' | 'otro' {
   const raw = (libro.idioma || '').trim().toLowerCase()
@@ -148,7 +153,15 @@ export default function RankingsTab({
   const [leidosIsbnsInternos, setLeidosIsbnsInternos] = useState<Set<string>>(new Set())
   const [guardandoDeseoIsbn, setGuardandoDeseoIsbn] = useState<string | null>(null)
 
-  const leidosIsbns = leidosIsbnsExternos ?? leidosIsbnsInternos
+  const leidosIsbns = useMemo(() => {
+    const fuente = leidosIsbnsExternos ?? leidosIsbnsInternos
+    const normalizados = new Set<string>()
+    fuente.forEach((isbn) => {
+      const clave = normalizarIsbn(isbn)
+      if (clave) normalizados.add(clave)
+    })
+    return normalizados
+  }, [leidosIsbnsExternos, leidosIsbnsInternos])
 
   const txt = useMemo(
     () => ({
@@ -219,7 +232,8 @@ export default function RankingsTab({
       }
 
       const listaCatalogo: CatalogoItem[] = (librosData || []).map((l) => ({
-        isbn: l.isbn,
+        isbn: normalizarIsbn(l.isbn),
+        isbnOriginal: l.isbn,
         titulo: l.titulo || txt.sinTitulo,
         autor: l.autor || txt.autorDesconocido,
         portada_url: l.portada_url || '',
@@ -231,7 +245,31 @@ export default function RankingsTab({
         creado_en: l.creado_en || null,
       }))
 
-      setCatalogo(listaCatalogo)
+      const catalogoPorIsbn = new Map<string, CatalogoItem>()
+      for (const item of listaCatalogo) {
+        const clave = item.isbn
+        if (!clave) continue
+        const previa = catalogoPorIsbn.get(clave)
+        if (!previa) {
+          catalogoPorIsbn.set(clave, item)
+        } else {
+          catalogoPorIsbn.set(clave, {
+            ...previa,
+            isbnOriginal: previa.isbnOriginal || item.isbnOriginal,
+            titulo: previa.titulo !== txt.sinTitulo ? previa.titulo : item.titulo,
+            autor: previa.autor !== txt.autorDesconocido ? previa.autor : item.autor,
+            portada_url: previa.portada_url || item.portada_url,
+            genero: previa.genero || item.genero,
+            sinopsis: previa.sinopsis || item.sinopsis,
+            premios: previa.premios || item.premios,
+            idioma: previa.idioma || item.idioma,
+            destacado_ranking: Boolean(previa.destacado_ranking || item.destacado_ranking),
+            creado_en: previa.creado_en || item.creado_en,
+          })
+        }
+      }
+      const catalogoUnico = Array.from(catalogoPorIsbn.values())
+      setCatalogo(catalogoUnico)
 
       // 2. Deseos y libros ya leídos del usuario
       const [{ data: deseosData }, { data: leidosData }] = await Promise.all([
@@ -239,8 +277,12 @@ export default function RankingsTab({
         supabase.from('libros_leidos').select('isbn').eq('usuario_id', userId),
       ])
 
-      setDeseosIsbns(new Set((deseosData || []).map((d) => d.isbn).filter(Boolean)))
-      setLeidosIsbnsInternos(new Set((leidosData || []).map((l) => l.isbn).filter(Boolean)))
+      setDeseosIsbns(
+        new Set((deseosData || []).map((d) => normalizarIsbn(d.isbn)).filter(Boolean))
+      )
+      setLeidosIsbnsInternos(
+        new Set((leidosData || []).map((l) => normalizarIsbn(l.isbn)).filter(Boolean))
+      )
 
       // 3. Clubes del usuario y ejemplares compartidos en esos clubes via ejemplares_club
       const { data: membresiasUsuario } = await supabase
@@ -276,16 +318,17 @@ export default function RankingsTab({
         return
       }
 
-      const isbnsCatalogo = new Set(listaCatalogo.map((l) => l.isbn).filter(Boolean))
+      const isbnsCatalogo = new Set(catalogoUnico.map((l) => l.isbn).filter(Boolean))
 
       const { data: ejemplaresData } = await supabase
         .from('ejemplares')
         .select('id, isbn, estado, propietario_id')
         .in('id', idsEjemplaresCompartidos)
 
-      const ejemplaresValidos = (ejemplaresData || []).filter(
-        (ej) => ej.isbn && isbnsCatalogo.has(ej.isbn)
-      )
+      const ejemplaresValidos = (ejemplaresData || []).filter((ej) => {
+        const clave = normalizarIsbn(ej.isbn)
+        return Boolean(clave) && isbnsCatalogo.has(clave)
+      })
 
       const propietariosIds = Array.from(
         new Set(ejemplaresValidos.map((e) => e.propietario_id).filter(Boolean))
@@ -313,7 +356,8 @@ export default function RankingsTab({
 
       ;(vinculosClub || []).forEach((v) => {
         const ej = ejemplaresById.get(v.ejemplar_id)
-        if (!ej?.isbn || !v.club_id) return
+        const isbnClave = normalizarIsbn(ej?.isbn)
+        if (!ej || !isbnClave || !v.club_id) return
 
         const claveUnica = `${ej.id}:${v.club_id}`
         if (vistasClave.has(claveUnica)) return
@@ -321,7 +365,7 @@ export default function RankingsTab({
 
         const info: EjemplarClubInfo = {
           id: ej.id,
-          isbn: ej.isbn,
+          isbn: isbnClave,
           estado: ej.estado || 'disponible',
           propietario_id: ej.propietario_id,
           propietario_nombre: nombresPerfilMap.get(ej.propietario_id) || '',
@@ -329,10 +373,10 @@ export default function RankingsTab({
           club_nombre: nombresClubMap.get(v.club_id) || null,
         }
 
-        if (!mapaEjemplares[ej.isbn]) {
-          mapaEjemplares[ej.isbn] = []
+        if (!mapaEjemplares[isbnClave]) {
+          mapaEjemplares[isbnClave] = []
         }
-        mapaEjemplares[ej.isbn].push(info)
+        mapaEjemplares[isbnClave].push(info)
       })
 
       setEjemplaresPorIsbn(mapaEjemplares)
@@ -348,19 +392,21 @@ export default function RankingsTab({
   }, [cargarRankingsYClubes])
 
   const handleAnadirDeseo = async (libro: CatalogoItem) => {
-    if (!userId || !libro.isbn || guardandoDeseoIsbn) return
-    if (deseosIsbns.has(libro.isbn)) return
+    const clave = normalizarIsbn(libro.isbn)
+    if (!userId || !clave || guardandoDeseoIsbn) return
+    if (deseosIsbns.has(clave)) return
 
-    setGuardandoDeseoIsbn(libro.isbn)
+    setGuardandoDeseoIsbn(clave)
     try {
-      const ejemplaresClub = ejemplaresPorIsbn[libro.isbn] || []
-      const primerEj = ejemplaresClub[0]
+      const ejemplaresClub = ejemplaresPorIsbn[clave] || []
+      const primerEj =
+        ejemplaresClub.find((e) => e.estado === 'disponible') || ejemplaresClub[0]
 
       const { error } = await supabase.from('lista_deseos').insert({
         usuario_id: userId,
         ejemplar_id: primerEj?.id || null,
         club_id: primerEj?.club_id || null,
-        isbn: libro.isbn,
+        isbn: libro.isbnOriginal || clave,
         titulo: libro.titulo,
         autor: libro.autor,
         portada_url: libro.portada_url || '',
@@ -370,7 +416,7 @@ export default function RankingsTab({
       if (!error) {
         setDeseosIsbns((prev) => {
           const next = new Set(prev)
-          next.add(libro.isbn)
+          next.add(clave)
           return next
         })
         onSolicitado?.()
@@ -396,11 +442,13 @@ export default function RankingsTab({
         const autor = libro.autor.toLowerCase()
         const premios = (libro.premios || '').toLowerCase()
         const genero = (libro.genero || '').toLowerCase()
+        const isbn = libro.isbn.toLowerCase()
         if (
           !titulo.includes(q) &&
           !autor.includes(q) &&
           !premios.includes(q) &&
-          !genero.includes(q)
+          !genero.includes(q) &&
+          !isbn.includes(q)
         ) {
           return false
         }
@@ -577,10 +625,10 @@ export default function RankingsTab({
 
             return (
               <div
-                key={`${ambito}-${libro.isbn}-${libro.posicion}`}
+                key={`${ambito}-${libro.isbn}`}
                 onClick={() =>
                   onSeleccionarLibro?.({
-                    isbn: libro.isbn,
+                    isbn: libro.isbnOriginal || libro.isbn,
                     titulo: libro.titulo,
                     autor: libro.autor,
                     portada_url: libro.portada_url || '',
@@ -604,7 +652,7 @@ export default function RankingsTab({
                   <PortadaLibro
                     src={libro.portada_url || ''}
                     alt={libro.titulo}
-                    isbn={libro.isbn}
+                    isbn={libro.isbnOriginal || libro.isbn}
                   />
                 </div>
 
