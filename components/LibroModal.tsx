@@ -139,6 +139,8 @@ export default function LibroModal({
   const [ejemplarSeleccionadoId, setEjemplarSeleccionadoId] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
   const [cambiandoEstadoRapido, setCambiandoEstadoRapido] = useState(false)
+  const [cambiandoRedRapida, setCambiandoRedRapida] = useState<'local' | 'amigos' | null>(null)
+  const [cambiandoClubId, setCambiandoClubId] = useState<string | null>(null)
   const [solicitando, setSolicitando] = useState(false)
   const [guardandoDeseo, setGuardandoDeseo] = useState(false)
   const [enDeseos, setEnDeseos] = useState(false)
@@ -476,10 +478,6 @@ export default function LibroModal({
         ).toFixed(1)
       : null
 
-  const clubesCompartidosNombres = clubesUsuario
-    .filter((c) => clubesCompartidosIds.has(c.id))
-    .map((c) => c.nombre)
-
   const etiquetaEstado = (val: string) =>
     val === 'disponible'
       ? t.estanteria.estadoDisponible
@@ -695,7 +693,8 @@ export default function LibroModal({
   }
 
   const handleCambioEstadoRapido = async (nuevoEstado: string) => {
-    if (!libro.ejemplarId || nuevoEstado === estado || cambiandoEstadoRapido || guardando) {
+    const ejemplarId = libro.ejemplarId
+    if (!ejemplarId || nuevoEstado === estado || cambiandoEstadoRapido || guardando) {
       return
     }
     const estadoAnterior = estado
@@ -707,7 +706,7 @@ export default function LibroModal({
       const { error } = await supabase
         .from('ejemplares')
         .update({ estado: nuevoEstado })
-        .eq('id', libro.ejemplarId)
+        .eq('id', ejemplarId)
 
       if (error) throw error
 
@@ -731,42 +730,126 @@ export default function LibroModal({
     }
   }
 
-  const toggleClubCompartido = (clubId: string) => {
-    setClubesCompartidosIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(clubId)) next.delete(clubId)
-      else next.add(clubId)
-      return next
-    })
+  const handleCambioVisibilidadRapida = async (
+    campo: 'visible_local' | 'visible_amigos'
+  ) => {
+    const ejemplarId = libro.ejemplarId
+    if (!ejemplarId || cambiandoRedRapida || guardando) return
+
+    const clave = campo === 'visible_local' ? 'local' : 'amigos'
+    const valorAnterior = campo === 'visible_local' ? visibleLocal : visibleAmigos
+    const nuevoValor = !valorAnterior
+
+    if (campo === 'visible_local') setVisibleLocal(nuevoValor)
+    else setVisibleAmigos(nuevoValor)
+
+    setCambiandoRedRapida(clave)
+    setMensajeFeedback(null)
+
+    try {
+      const { error } = await supabase
+        .from('ejemplares')
+        .update({ [campo]: nuevoValor })
+        .eq('id', ejemplarId)
+
+      if (error) throw error
+
+      const etiqueta =
+        campo === 'visible_local'
+          ? t.estanteria.badgeBarrio
+          : esEuskera
+          ? 'Lagunak'
+          : 'Amigos'
+
+      setMensajeFeedback({
+        tipo: 'ok',
+        texto: esEuskera
+          ? `${etiqueta}: ${nuevoValor ? 'aktibatuta' : 'desaktibatuta'}.`
+          : `${etiqueta}: ${nuevoValor ? 'activado' : 'desactivado'}.`,
+      })
+      onActualizado()
+    } catch {
+      if (campo === 'visible_local') setVisibleLocal(valorAnterior)
+      else setVisibleAmigos(valorAnterior)
+
+      setMensajeFeedback({
+        tipo: 'error',
+        texto: esEuskera
+          ? 'Ezin izan da ikusgarritasuna aldatu.'
+          : 'No se pudo actualizar la visibilidad.',
+      })
+    } finally {
+      setCambiandoRedRapida(null)
+    }
   }
 
-  const sincronizarClubesEjemplar = async (ejemplarId: string) => {
-    const paraAnadir = Array.from(clubesCompartidosIds).filter(
-      (cid) => !clubesOriginalesIds.has(cid)
-    )
-    const paraQuitar = Array.from(clubesOriginalesIds).filter(
-      (cid) => !clubesCompartidosIds.has(cid)
-    )
+  const handleToggleClubRapido = async (club: ClubCompartible) => {
+    const ejemplarId = libro.ejemplarId
+    if (!ejemplarId || cambiandoClubId || guardando) return
 
-    if (paraAnadir.length > 0) {
-      const filas = paraAnadir.map((clubId) => ({
-        ejemplar_id: ejemplarId,
-        club_id: clubId,
-      }))
-      const { error } = await supabase.from('ejemplares_club').insert(filas)
-      if (error) throw error
+    const estabaCompartido = clubesCompartidosIds.has(club.id)
+    const nuevoEstado = !estabaCompartido
+
+    setClubesCompartidosIds((prev) => {
+      const next = new Set(prev)
+      if (nuevoEstado) next.add(club.id)
+      else next.delete(club.id)
+      return next
+    })
+    setCambiandoClubId(club.id)
+    setMensajeFeedback(null)
+
+    try {
+      if (nuevoEstado) {
+        const { error } = await supabase.from('ejemplares_club').insert({
+          ejemplar_id: ejemplarId,
+          club_id: club.id,
+        })
+        if (error) throw error
+      } else {
+        const { error } = await supabase
+          .from('ejemplares_club')
+          .delete()
+          .eq('ejemplar_id', ejemplarId)
+          .eq('club_id', club.id)
+        if (error) throw error
+      }
+
+      setClubesOriginalesIds((prev) => {
+        const next = new Set(prev)
+        if (nuevoEstado) next.add(club.id)
+        else next.delete(club.id)
+        return next
+      })
+
+      setMensajeFeedback({
+        tipo: 'ok',
+        texto: esEuskera
+          ? nuevoEstado
+            ? `"${club.nombre}" klubean partekatuta.`
+            : `"${club.nombre}" klubetik kenduta.`
+          : nuevoEstado
+          ? `Compartido en "${club.nombre}".`
+          : `Quitado de "${club.nombre}".`,
+      })
+      onActualizado()
+    } catch {
+      setClubesCompartidosIds((prev) => {
+        const next = new Set(prev)
+        if (estabaCompartido) next.add(club.id)
+        else next.delete(club.id)
+        return next
+      })
+
+      setMensajeFeedback({
+        tipo: 'error',
+        texto: esEuskera
+          ? 'Ezin izan da klubeko partekatzea eguneratu.'
+          : 'No se pudo actualizar el club.',
+      })
+    } finally {
+      setCambiandoClubId(null)
     }
-
-    if (paraQuitar.length > 0) {
-      const { error } = await supabase
-        .from('ejemplares_club')
-        .delete()
-        .eq('ejemplar_id', ejemplarId)
-        .in('club_id', paraQuitar)
-      if (error) throw error
-    }
-
-    setClubesOriginalesIds(new Set(clubesCompartidosIds))
   }
 
   const handleCancelarEdicion = () => {
@@ -777,10 +860,6 @@ export default function LibroModal({
     setSinopsis(libro.sinopsis || '')
     setPremios(libro.premios || '')
     setPortadaUrlActual(libro.portada_url || '')
-    setEstado(libro.estado || 'disponible')
-    setVisibleLocal(Boolean(libro.visible_local))
-    setVisibleAmigos(Boolean(libro.visible_amigos))
-    setClubesCompartidosIds(new Set(clubesOriginalesIds))
     setMensajeFeedback(null)
     setEditando(false)
   }
@@ -800,33 +879,19 @@ export default function LibroModal({
         nuevaPortadaUrl = await subirPortadaStorage(libro.isbn, user.id, archivoPortada)
       }
 
-      const [{ error: catError }, { error: ejError }] = await Promise.all([
-        supabase
-          .from('libros_catalogo')
-          .update({
-            titulo: titulo.trim() || libro.titulo,
-            autor: autor.trim() || libro.autor,
-            genero: genero.trim() || null,
-            sinopsis: sinopsis.trim() || null,
-            premios: premios.trim() || null,
-            portada_url: nuevaPortadaUrl,
-          })
-          .eq('isbn', libro.isbn),
-        supabase
-          .from('ejemplares')
-          .update({
-            estado,
-            visible_local: visibleLocal,
-            visible_amigos: visibleAmigos,
-          })
-          .eq('id', libro.ejemplarId),
-      ])
+      const { error: catError } = await supabase
+        .from('libros_catalogo')
+        .update({
+          titulo: titulo.trim() || libro.titulo,
+          autor: autor.trim() || libro.autor,
+          genero: genero.trim() || null,
+          sinopsis: sinopsis.trim() || null,
+          premios: premios.trim() || null,
+          portada_url: nuevaPortadaUrl,
+        })
+        .eq('isbn', libro.isbn)
 
-      if (catError || ejError) {
-        throw catError || ejError
-      }
-
-      await sincronizarClubesEjemplar(libro.ejemplarId)
+      if (catError) throw catError
 
       setPortadaUrlActual(nuevaPortadaUrl)
       limpiarSeleccionPortada()
@@ -1117,7 +1182,7 @@ export default function LibroModal({
           </div>
         </div>
 
-        {/* Controles al editar */}
+        {/* Controles al editar (solo datos bibliográficos del libro) */}
         {esPropio && editando ? (
           <div className="mt-4 space-y-3 text-xs">
             <div className="bg-stone-50 border border-stone-200/90 rounded-2xl p-3 flex items-center justify-between gap-2 flex-wrap">
@@ -1179,51 +1244,6 @@ export default function LibroModal({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block font-medium text-stone-700 mb-1">
-                  {esEuskera ? 'Egoera' : 'Estado'}
-                </label>
-                <select
-                  value={estado}
-                  onChange={(e) => setEstado(e.target.value)}
-                  className="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs bg-white"
-                >
-                  <option value="disponible">{t.estanteria.estadoDisponible}</option>
-                  <option value="prestado">{t.estanteria.estadoPrestado}</option>
-                  <option value="no_disponible">
-                    {t.estanteria.estadoNoDisponible}
-                  </option>
-                </select>
-              </div>
-
-              <div className="bg-stone-50 border border-stone-200/80 rounded-xl p-2.5 space-y-2">
-                <span className="block text-[11px] font-semibold text-stone-700">
-                  {esEuskera ? 'Ikusgarritasuna' : 'Visibilidad'}
-                </span>
-
-                <label className="flex items-center gap-2 text-xs font-medium text-stone-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={visibleLocal}
-                    onChange={(e) => setVisibleLocal(e.target.checked)}
-                    className="rounded border-stone-300 text-emerald-700 focus:ring-emerald-600"
-                  />
-                  <span>{t.estanteria.badgeBarrio}</span>
-                </label>
-
-                <label className="flex items-center gap-2 text-xs font-medium text-stone-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={visibleAmigos}
-                    onChange={(e) => setVisibleAmigos(e.target.checked)}
-                    className="rounded border-stone-300 text-emerald-700 focus:ring-emerald-600"
-                  />
-                  <span>{esEuskera ? 'Lagunak' : 'Amigos'}</span>
-                </label>
-              </div>
-            </div>
-
             <div>
               <label className="block font-medium text-stone-700 mb-1">
                 {esEuskera ? 'Sariak' : 'Premios'}
@@ -1246,48 +1266,6 @@ export default function LibroModal({
                 onChange={(e) => setSinopsis(e.target.value)}
                 className="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs"
               />
-            </div>
-
-            <div className="bg-stone-50 border border-stone-200/80 rounded-2xl p-3 space-y-2">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-800">
-                <Users className="w-3.5 h-3.5 text-emerald-700" />
-                <span>
-                  {esEuskera ? 'Partekatu nire klubetan' : 'Compartir en mis clubes'}
-                </span>
-              </div>
-
-              {cargandoClubes ? (
-                <p className="text-[11px] text-stone-400">
-                  {esEuskera ? 'Klubak kargatzen...' : 'Cargando clubes...'}
-                </p>
-              ) : clubesUsuario.length === 0 ? (
-                <p className="text-[11px] text-stone-500">
-                  {esEuskera
-                    ? 'Oraindik ez zara inongo klubeko kide.'
-                    : 'Todavía no perteneces a ningún club.'}
-                </p>
-              ) : (
-                <div className="flex flex-wrap gap-1.5">
-                  {clubesUsuario.map((club) => {
-                    const activo = clubesCompartidosIds.has(club.id)
-                    return (
-                      <button
-                        key={club.id}
-                        type="button"
-                        disabled={guardando}
-                        onClick={() => toggleClubCompartido(club.id)}
-                        className={`px-2.5 py-1 rounded-full border text-[11px] font-medium transition cursor-pointer ${
-                          activo
-                            ? 'bg-emerald-700 border-emerald-700 text-white'
-                            : 'bg-white border-stone-200 text-stone-600 hover:bg-stone-100'
-                        }`}
-                      >
-                        {club.nombre}
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
             </div>
           </div>
         ) : (
@@ -1553,72 +1531,99 @@ export default function LibroModal({
               </div>
             )}
 
-            {/* 5. Dónde está compartido */}
+            {/* 5. Compartido en (botones rápidos como Estado del ejemplar) */}
             {esPropio && (
-              <div className="mt-3 bg-stone-50/80 border border-stone-200/75 rounded-2xl px-3.5 py-2.5 space-y-2 text-xs">
+              <div className="mt-3 bg-stone-50 border border-stone-200/80 rounded-2xl p-3 space-y-2.5 text-xs">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 font-semibold text-stone-700">
-                    <Share2 className="w-3.5 h-3.5 text-stone-500" />
+                  <div className="flex items-center gap-1.5 font-semibold text-stone-800">
+                    <Share2 className="w-3.5 h-3.5 text-emerald-700" />
                     <span>
                       {esEuskera ? 'Non dago partekatuta' : 'Compartido en'}
                     </span>
                   </div>
-                  <span className="text-[10px] text-stone-400">
-                    {esEuskera ? '"Editatu"-tik' : 'Desde "Editar"'}
-                  </span>
+                  {(cargandoClubes || cambiandoClubId || cambiandoRedRapida) && (
+                    <span className="text-[10px] text-stone-400">
+                      {esEuskera ? 'Gordetzen...' : 'Actualizando...'}
+                    </span>
+                  )}
                 </div>
 
-                {cargandoClubes ? (
-                  <p className="text-[11px] text-stone-400">
-                    {esEuskera ? 'Kargatzen...' : 'Cargando...'}
-                  </p>
-                ) : (
-                  <div className="space-y-1.5">
-                    <div className="flex items-start gap-1.5 flex-wrap">
-                      <span className="text-[11px] text-stone-500 shrink-0 py-0.5">
-                        {esEuskera ? 'Klubak:' : 'Clubes:'}
-                      </span>
-                      {clubesCompartidosNombres.length > 0 ? (
-                        clubesCompartidosNombres.map((nombre) => (
-                          <span
-                            key={nombre}
-                            className="text-[11px] font-medium bg-emerald-50 text-emerald-800 border border-emerald-200/70 px-2 py-0.5 rounded-full"
+                <div className="space-y-1.5">
+                  <span className="block text-[11px] font-medium text-stone-500">
+                    {esEuskera ? 'Klubak' : 'Clubes'}
+                  </span>
+                  {cargandoClubes ? (
+                    <p className="text-[11px] text-stone-400">
+                      {esEuskera ? 'Kargatzen...' : 'Cargando...'}
+                    </p>
+                  ) : clubesUsuario.length === 0 ? (
+                    <p className="text-[11px] text-stone-400">
+                      {esEuskera ? 'Inongo klubetan ez' : 'Ningún club'}
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {clubesUsuario.map((club) => {
+                        const activo = clubesCompartidosIds.has(club.id)
+                        const ocupado = cambiandoClubId === club.id
+                        return (
+                          <button
+                            key={club.id}
+                            type="button"
+                            disabled={Boolean(cambiandoClubId) || guardando}
+                            aria-pressed={activo}
+                            onClick={() => handleToggleClubRapido(club)}
+                            className={`px-3 py-1.5 rounded-xl text-[11px] font-semibold border transition cursor-pointer disabled:opacity-60 inline-flex items-center gap-1 ${
+                              activo
+                                ? 'bg-emerald-700 text-white border-emerald-700 shadow-2xs'
+                                : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-100'
+                            }`}
                           >
-                            {nombre}
-                          </span>
-                        ))
-                      ) : (
-                        <span className="text-[11px] text-stone-400 py-0.5">
-                          {esEuskera ? 'Inongo klubetan ez' : 'Ningún club'}
-                        </span>
-                      )}
+                            {activo && <Check className="w-3 h-3" />}
+                            <span>{club.nombre}</span>
+                            {ocupado && <span className="opacity-75">...</span>}
+                          </button>
+                        )
+                      })}
                     </div>
+                  )}
+                </div>
 
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[11px] text-stone-500 shrink-0">
-                        {esEuskera ? 'Sarea:' : 'Red:'}
-                      </span>
-                      <span
-                        className={`text-[11px] px-2 py-0.5 rounded-full ${
-                          visibleLocal
-                            ? 'font-medium bg-emerald-50 text-emerald-800 border border-emerald-200/70'
-                            : 'text-stone-400 bg-stone-100/80'
-                        }`}
-                      >
-                        {t.estanteria.badgeBarrio}
-                      </span>
-                      <span
-                        className={`text-[11px] px-2 py-0.5 rounded-full ${
-                          visibleAmigos
-                            ? 'font-medium bg-emerald-50 text-emerald-800 border border-emerald-200/70'
-                            : 'text-stone-400 bg-stone-100/80'
-                        }`}
-                      >
-                        {esEuskera ? 'Lagunak' : 'Amigos'}
-                      </span>
-                    </div>
+                <div className="space-y-1.5">
+                  <span className="block text-[11px] font-medium text-stone-500">
+                    {esEuskera ? 'Sarea' : 'Red'}
+                  </span>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      disabled={Boolean(cambiandoRedRapida) || guardando}
+                      aria-pressed={visibleLocal}
+                      onClick={() => handleCambioVisibilidadRapida('visible_local')}
+                      className={`py-1.5 px-3 rounded-xl text-[11px] font-semibold border transition cursor-pointer disabled:opacity-60 inline-flex items-center justify-center gap-1 ${
+                        visibleLocal
+                          ? 'bg-emerald-700 text-white border-emerald-700 shadow-2xs'
+                          : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-100'
+                      }`}
+                    >
+                      {visibleLocal && <Check className="w-3 h-3" />}
+                      <span>{t.estanteria.badgeBarrio}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={Boolean(cambiandoRedRapida) || guardando}
+                      aria-pressed={visibleAmigos}
+                      onClick={() => handleCambioVisibilidadRapida('visible_amigos')}
+                      className={`py-1.5 px-3 rounded-xl text-[11px] font-semibold border transition cursor-pointer disabled:opacity-60 inline-flex items-center justify-center gap-1 ${
+                        visibleAmigos
+                          ? 'bg-emerald-700 text-white border-emerald-700 shadow-2xs'
+                          : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-100'
+                      }`}
+                    >
+                      {visibleAmigos && <Check className="w-3 h-3" />}
+                      <span>{esEuskera ? 'Lagunak' : 'Amigos'}</span>
+                    </button>
                   </div>
-                )}
+                </div>
               </div>
             )}
           </>
