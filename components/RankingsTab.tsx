@@ -23,8 +23,10 @@ type AmbitoRanking = 'mundial' | 'castellano' | 'euskera'
 type CriterioRanking = 'destacados' | 'novedades' | 'en_clubes'
 
 interface CatalogoItem {
+  claveObra: string
   isbn: string
   isbnOriginal: string
+  isbnsEquivalentes: string[]
   titulo: string
   autor: string
   portada_url: string | null
@@ -77,7 +79,30 @@ function normalizarIsbn(isbn: string | null | undefined): string {
   return (isbn || '').replace(/[^0-9Xx]/g, '').toUpperCase()
 }
 
-function detectarIdiomaLibro(libro: CatalogoItem): 'eu' | 'es' | 'otro' {
+function normalizarTextoClave(valor: string | null | undefined): string {
+  return (valor || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\b(el|la|los|las|un|una|unos|unas|ed|edicion|ediciones)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function construirClaveObra(titulo: string, autor: string, fallbackIsbn: string): string {
+  const tNorm = normalizarTextoClave(titulo)
+  const aNorm = normalizarTextoClave(autor)
+  if (tNorm || aNorm) return `${tNorm}::${aNorm}`
+  return `isbn::${fallbackIsbn}`
+}
+
+function detectarIdiomaLibro(libro: {
+  titulo: string
+  premios?: string | null
+  sinopsis?: string | null
+  idioma?: string | null
+}): 'eu' | 'es' | 'otro' {
   const raw = (libro.idioma || '').trim().toLowerCase()
   if (ETIQUETAS_EUSKERA_CONOCIDAS.some((et) => raw === et || raw.startsWith(`${et}-`))) {
     return 'eu'
@@ -151,7 +176,7 @@ export default function RankingsTab({
   const [ejemplaresPorIsbn, setEjemplaresPorIsbn] = useState<Record<string, EjemplarClubInfo[]>>({})
   const [deseosIsbns, setDeseosIsbns] = useState<Set<string>>(new Set())
   const [leidosIsbnsInternos, setLeidosIsbnsInternos] = useState<Set<string>>(new Set())
-  const [guardandoDeseoIsbn, setGuardandoDeseoIsbn] = useState<string | null>(null)
+  const [guardandoDeseoClave, setGuardandoDeseoClave] = useState<string | null>(null)
 
   const leidosIsbns = useMemo(() => {
     const fuente = leidosIsbnsExternos ?? leidosIsbnsInternos
@@ -231,44 +256,60 @@ export default function RankingsTab({
         throw librosError
       }
 
-      const listaCatalogo: CatalogoItem[] = (librosData || []).map((l) => ({
-        isbn: normalizarIsbn(l.isbn),
-        isbnOriginal: l.isbn,
-        titulo: l.titulo || txt.sinTitulo,
-        autor: l.autor || txt.autorDesconocido,
-        portada_url: l.portada_url || '',
-        genero: l.genero || null,
-        sinopsis: l.sinopsis || null,
-        premios: l.premios || null,
-        idioma: l.idioma || null,
-        destacado_ranking: Boolean(l.destacado_ranking),
-        creado_en: l.creado_en || null,
-      }))
+      // Consolidar por obra (título + autor normalizados) para unir ediciones con distinto ISBN
+      const obrasMap = new Map<string, CatalogoItem>()
+      const todosLosIsbnsCatalogo = new Set<string>()
 
-      const catalogoPorIsbn = new Map<string, CatalogoItem>()
-      for (const item of listaCatalogo) {
-        const clave = item.isbn
-        if (!clave) continue
-        const previa = catalogoPorIsbn.get(clave)
+      for (const l of librosData || []) {
+        const isbnNorm = normalizarIsbn(l.isbn)
+        if (!isbnNorm) continue
+        todosLosIsbnsCatalogo.add(isbnNorm)
+
+        const titulo = l.titulo || txt.sinTitulo
+        const autor = l.autor || txt.autorDesconocido
+        const claveObra = construirClaveObra(titulo, autor, isbnNorm)
+        const previa = obrasMap.get(claveObra)
+
         if (!previa) {
-          catalogoPorIsbn.set(clave, item)
+          obrasMap.set(claveObra, {
+            claveObra,
+            isbn: isbnNorm,
+            isbnOriginal: l.isbn,
+            isbnsEquivalentes: [isbnNorm],
+            titulo,
+            autor,
+            portada_url: l.portada_url || '',
+            genero: l.genero || null,
+            sinopsis: l.sinopsis || null,
+            premios: l.premios || null,
+            idioma: l.idioma || null,
+            destacado_ranking: Boolean(l.destacado_ranking),
+            creado_en: l.creado_en || null,
+          })
         } else {
-          catalogoPorIsbn.set(clave, {
+          const isbnsSet = new Set(previa.isbnsEquivalentes)
+          isbnsSet.add(isbnNorm)
+
+          const fechaPrevia = previa.creado_en ? new Date(previa.creado_en).getTime() : 0
+          const fechaActual = l.creado_en ? new Date(l.creado_en).getTime() : 0
+
+          obrasMap.set(claveObra, {
             ...previa,
-            isbnOriginal: previa.isbnOriginal || item.isbnOriginal,
-            titulo: previa.titulo !== txt.sinTitulo ? previa.titulo : item.titulo,
-            autor: previa.autor !== txt.autorDesconocido ? previa.autor : item.autor,
-            portada_url: previa.portada_url || item.portada_url,
-            genero: previa.genero || item.genero,
-            sinopsis: previa.sinopsis || item.sinopsis,
-            premios: previa.premios || item.premios,
-            idioma: previa.idioma || item.idioma,
-            destacado_ranking: Boolean(previa.destacado_ranking || item.destacado_ranking),
-            creado_en: previa.creado_en || item.creado_en,
+            isbnsEquivalentes: Array.from(isbnsSet),
+            titulo: previa.titulo !== txt.sinTitulo ? previa.titulo : titulo,
+            autor: previa.autor !== txt.autorDesconocido ? previa.autor : autor,
+            portada_url: previa.portada_url || l.portada_url || '',
+            genero: previa.genero || l.genero || null,
+            sinopsis: previa.sinopsis || l.sinopsis || null,
+            premios: previa.premios || l.premios || null,
+            idioma: previa.idioma || l.idioma || null,
+            destacado_ranking: Boolean(previa.destacado_ranking || l.destacado_ranking),
+            creado_en: fechaActual > fechaPrevia ? l.creado_en : previa.creado_en,
           })
         }
       }
-      const catalogoUnico = Array.from(catalogoPorIsbn.values())
+
+      const catalogoUnico = Array.from(obrasMap.values())
       setCatalogo(catalogoUnico)
 
       // 2. Deseos y libros ya leídos del usuario
@@ -318,8 +359,6 @@ export default function RankingsTab({
         return
       }
 
-      const isbnsCatalogo = new Set(catalogoUnico.map((l) => l.isbn).filter(Boolean))
-
       const { data: ejemplaresData } = await supabase
         .from('ejemplares')
         .select('id, isbn, estado, propietario_id')
@@ -327,7 +366,7 @@ export default function RankingsTab({
 
       const ejemplaresValidos = (ejemplaresData || []).filter((ej) => {
         const clave = normalizarIsbn(ej.isbn)
-        return Boolean(clave) && isbnsCatalogo.has(clave)
+        return Boolean(clave) && todosLosIsbnsCatalogo.has(clave)
       })
 
       const propietariosIds = Array.from(
@@ -391,14 +430,32 @@ export default function RankingsTab({
     cargarRankingsYClubes()
   }, [cargarRankingsYClubes])
 
-  const handleAnadirDeseo = async (libro: CatalogoItem) => {
-    const clave = normalizarIsbn(libro.isbn)
-    if (!userId || !clave || guardandoDeseoIsbn) return
-    if (deseosIsbns.has(clave)) return
+  const obtenerEjemplaresObra = useCallback(
+    (libro: CatalogoItem): EjemplarClubInfo[] => {
+      const vistos = new Set<string>()
+      const resultado: EjemplarClubInfo[] = []
+      for (const isbnEq of libro.isbnsEquivalentes) {
+        const lista = ejemplaresPorIsbn[isbnEq] || []
+        for (const ej of lista) {
+          const idUnico = `${ej.id}:${ej.club_id || ''}`
+          if (vistos.has(idUnico)) continue
+          vistos.add(idUnico)
+          resultado.push(ej)
+        }
+      }
+      return resultado
+    },
+    [ejemplaresPorIsbn]
+  )
 
-    setGuardandoDeseoIsbn(clave)
+  const handleAnadirDeseo = async (libro: CatalogoItem) => {
+    if (!userId || guardandoDeseoClave) return
+    const yaApuntado = libro.isbnsEquivalentes.some((isbnEq) => deseosIsbns.has(isbnEq))
+    if (yaApuntado) return
+
+    setGuardandoDeseoClave(libro.claveObra)
     try {
-      const ejemplaresClub = ejemplaresPorIsbn[clave] || []
+      const ejemplaresClub = obtenerEjemplaresObra(libro)
       const primerEj =
         ejemplaresClub.find((e) => e.estado === 'disponible') || ejemplaresClub[0]
 
@@ -406,7 +463,7 @@ export default function RankingsTab({
         usuario_id: userId,
         ejemplar_id: primerEj?.id || null,
         club_id: primerEj?.club_id || null,
-        isbn: libro.isbnOriginal || clave,
+        isbn: primerEj?.isbn || libro.isbnOriginal || libro.isbn,
         titulo: libro.titulo,
         autor: libro.autor,
         portada_url: libro.portada_url || '',
@@ -416,13 +473,13 @@ export default function RankingsTab({
       if (!error) {
         setDeseosIsbns((prev) => {
           const next = new Set(prev)
-          next.add(clave)
+          libro.isbnsEquivalentes.forEach((isbnEq) => next.add(isbnEq))
           return next
         })
         onSolicitado?.()
       }
     } finally {
-      setGuardandoDeseoIsbn(null)
+      setGuardandoDeseoClave(null)
     }
   }
 
@@ -434,7 +491,7 @@ export default function RankingsTab({
       if (ambito === 'euskera' && idiomaDetectado !== 'eu') return false
       if (ambito === 'castellano' && idiomaDetectado !== 'es') return false
 
-      const enClubes = ejemplaresPorIsbn[libro.isbn] || []
+      const enClubes = obtenerEjemplaresObra(libro)
       if (criterio === 'en_clubes' && enClubes.length === 0) return false
 
       if (q) {
@@ -442,13 +499,13 @@ export default function RankingsTab({
         const autor = libro.autor.toLowerCase()
         const premios = (libro.premios || '').toLowerCase()
         const genero = (libro.genero || '').toLowerCase()
-        const isbn = libro.isbn.toLowerCase()
+        const coincideIsbn = libro.isbnsEquivalentes.some((i) => i.toLowerCase().includes(q))
         if (
           !titulo.includes(q) &&
           !autor.includes(q) &&
           !premios.includes(q) &&
           !genero.includes(q) &&
-          !isbn.includes(q)
+          !coincideIsbn
         ) {
           return false
         }
@@ -458,8 +515,8 @@ export default function RankingsTab({
     })
 
     const ordenados = [...filtradosPorAmbito].sort((a, b) => {
-      const leidoA = leidosIsbns.has(a.isbn) ? 1 : 0
-      const leidoB = leidosIsbns.has(b.isbn) ? 1 : 0
+      const leidoA = a.isbnsEquivalentes.some((i) => leidosIsbns.has(i)) ? 1 : 0
+      const leidoB = b.isbnsEquivalentes.some((i) => leidosIsbns.has(i)) ? 1 : 0
       if (leidoA !== leidoB) return leidoA - leidoB
 
       if (criterio === 'novedades') {
@@ -468,8 +525,8 @@ export default function RankingsTab({
         if (fechaA !== fechaB) return fechaB - fechaA
       }
 
-      const scoreA = puntuarRelevancia(a, ejemplaresPorIsbn[a.isbn] || [])
-      const scoreB = puntuarRelevancia(b, ejemplaresPorIsbn[b.isbn] || [])
+      const scoreA = puntuarRelevancia(a, obtenerEjemplaresObra(a))
+      const scoreB = puntuarRelevancia(b, obtenerEjemplaresObra(b))
       if (scoreA !== scoreB) return scoreB - scoreA
 
       return a.titulo.localeCompare(b.titulo, esEuskera ? 'eu-ES' : 'es-ES', {
@@ -477,13 +534,30 @@ export default function RankingsTab({
       })
     })
 
-    return ordenados.map((libro, index) => ({
-      ...libro,
-      posicion: index + 1,
-      esLeido: leidosIsbns.has(libro.isbn),
-      ejemplaresClub: ejemplaresPorIsbn[libro.isbn] || [],
-    }))
-  }, [catalogo, ambito, criterio, busqueda, ejemplaresPorIsbn, leidosIsbns, esEuskera])
+    return ordenados.map((libro, index) => {
+      const ejemplaresClub = obtenerEjemplaresObra(libro)
+      const ejemplarPrincipal =
+        ejemplaresClub.find((e) => e.estado === 'disponible') || ejemplaresClub[0]
+
+      return {
+        ...libro,
+        isbnModal: ejemplarPrincipal?.isbn || libro.isbnOriginal || libro.isbn,
+        posicion: index + 1,
+        esLeido: libro.isbnsEquivalentes.some((i) => leidosIsbns.has(i)),
+        yaEnDeseos: libro.isbnsEquivalentes.some((i) => deseosIsbns.has(i)),
+        ejemplaresClub,
+      }
+    })
+  }, [
+    catalogo,
+    ambito,
+    criterio,
+    busqueda,
+    obtenerEjemplaresObra,
+    leidosIsbns,
+    deseosIsbns,
+    esEuskera,
+  ])
 
   return (
     <div className="space-y-4">
@@ -620,15 +694,14 @@ export default function RankingsTab({
           {librosRanking.map((libro) => {
             const tieneDisponible = libro.ejemplaresClub.some((e) => e.estado === 'disponible')
             const tieneEnClub = libro.ejemplaresClub.length > 0
-            const yaEnDeseos = deseosIsbns.has(libro.isbn)
             const ejemplaresUnicosCount = new Set(libro.ejemplaresClub.map((e) => e.id)).size
 
             return (
               <div
-                key={`${ambito}-${libro.isbn}`}
+                key={`${ambito}-${libro.claveObra}`}
                 onClick={() =>
                   onSeleccionarLibro?.({
-                    isbn: libro.isbnOriginal || libro.isbn,
+                    isbn: libro.isbnModal,
                     titulo: libro.titulo,
                     autor: libro.autor,
                     portada_url: libro.portada_url || '',
@@ -652,7 +725,7 @@ export default function RankingsTab({
                   <PortadaLibro
                     src={libro.portada_url || ''}
                     alt={libro.titulo}
-                    isbn={libro.isbnOriginal || libro.isbn}
+                    isbn={libro.isbnModal}
                   />
                 </div>
 
@@ -712,14 +785,14 @@ export default function RankingsTab({
                   <button
                     type="button"
                     onClick={() => handleAnadirDeseo(libro)}
-                    disabled={yaEnDeseos || guardandoDeseoIsbn === libro.isbn}
+                    disabled={libro.yaEnDeseos || guardandoDeseoClave === libro.claveObra}
                     className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1 transition cursor-pointer ${
-                      yaEnDeseos
+                      libro.yaEnDeseos
                         ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                         : 'bg-stone-100 hover:bg-stone-200 text-stone-700'
                     }`}
                   >
-                    {yaEnDeseos ? (
+                    {libro.yaEnDeseos ? (
                       <>
                         <Check className="w-3 h-3" />
                         <span>{txt.gordetaDeseos}</span>
