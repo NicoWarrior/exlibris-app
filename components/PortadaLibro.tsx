@@ -284,7 +284,12 @@ export default function PortadaLibro({
       alt={alt}
       className={className}
       loading="lazy"
-      onLoad={manejarCarga}
+      onLoad={(e) => {
+        const img = e.currentTarget
+        if (img.naturalWidth <= 1 || img.naturalHeight <= 1) {
+          // Pasar a la siguiente URL candidata o al fallback por ISBN
+        }
+      }}
       onError={manejarError}
     />
   )
