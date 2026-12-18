@@ -316,6 +316,7 @@ export default function RankingsTab({
             creado_en: fechaActual > fechaPrevia ? l.creado_en : previa.creado_en,
           })
         }
+      }
 
       const catalogoUnico = Array.from(obrasMap.values())
       setCatalogo(catalogoUnico)
