@@ -278,6 +278,7 @@ export default function RankingsTab({
             claveObra,
             isbn: isbnNorm,
             isbnOriginal: l.isbn,
+            isbnPortada: tienePortadaActual ? l.isbn : null,
             isbnsEquivalentes: [isbnNorm],
             titulo,
             autor,
@@ -301,7 +302,12 @@ export default function RankingsTab({
             isbnsEquivalentes: Array.from(isbnsSet),
             titulo: previa.titulo !== txt.sinTitulo ? previa.titulo : titulo,
             autor: previa.autor !== txt.autorDesconocido ? previa.autor : autor,
-            portada_url: previa.portada_url || l.portada_url || '',
+            portada_url: tienePortadaPrevia ? previa.portada_url : l.portada_url || '',
+            isbnPortada: tienePortadaPrevia
+              ? previa.isbnPortada || previa.isbnOriginal
+              : tienePortadaActual
+              ? l.isbn
+              : previa.isbnPortada || null,
             genero: previa.genero || l.genero || null,
             sinopsis: previa.sinopsis || l.sinopsis || null,
             premios: previa.premios || l.premios || null,
@@ -310,7 +316,6 @@ export default function RankingsTab({
             creado_en: fechaActual > fechaPrevia ? l.creado_en : previa.creado_en,
           })
         }
-      }
 
       const catalogoUnico = Array.from(obrasMap.values())
       setCatalogo(catalogoUnico)
