@@ -36,6 +36,7 @@ interface CatalogoItem {
   idioma?: string | null
   destacado_ranking?: boolean | null
   creado_en?: string | null
+  isbnPortada?: string | null
 }
 
 interface EjemplarClubInfo {
@@ -269,6 +270,8 @@ export default function RankingsTab({
         const autor = l.autor || txt.autorDesconocido
         const claveObra = construirClaveObra(titulo, autor, isbnNorm)
         const previa = obrasMap.get(claveObra)
+        const tienePortadaActual = Boolean(l.portada_url && l.portada_url.trim())
+        const tienePortadaPrevia = Boolean(previa?.portada_url && previa.portada_url.trim())
 
         if (!previa) {
           obrasMap.set(claveObra, {
@@ -725,7 +728,7 @@ export default function RankingsTab({
                   <PortadaLibro
                     src={libro.portada_url || ''}
                     alt={libro.titulo}
-                    isbn={libro.isbnModal}
+                    isbn={libro.isbnPortada || libro.isbnModal}
                   />
                 </div>
 
