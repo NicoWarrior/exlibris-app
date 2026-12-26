@@ -225,100 +225,110 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
   }
 
   const guardarLibroEnEstanteria = useCallback(
-    async (datos: FichaLibroPrevia, seguirEscaneando: boolean) => {
-      setProcesando(true)
-      try {
-        let portadaFinal = datos.portadaUrl
-        if (archivoPortada) {
-          portadaFinal = await subirPortadaStorage(datos.isbn, archivoPortada)
-        }
+  async (datos: FichaLibroPrevia, seguirEscaneando: boolean) => {
+    setProcesando(true)
+    try {
+      const isbnLimpio = datos.isbn.replace(/[^0-9X]/gi, '').toUpperCase()
+      let portadaFinal = datos.portadaUrl
 
-        if (!datos.encontradoEnCatalogo) {
-          const { error: catError } = await supabase.from('libros_catalogo').upsert(
-            {
-              isbn: datos.isbn,
-              titulo: datos.titulo.trim(),
-              autor: datos.autor.trim(),
-              portada_url: portadaFinal,
-              genero: datos.genero || 'Otros',
-              sinopsis: datos.sinopsis?.trim() || null,
-            },
-            { onConflict: 'isbn' }
+      if (archivoPortada) {
+        portadaFinal = await subirPortadaStorage(isbnLimpio, archivoPortada)
+      }
+
+      // Comprobamos por clave exacta en BD en lugar de fiarnos de datos.encontradoEnCatalogo
+      const { data: existeEnCat, error: checkError } = await supabase
+        .from('libros_catalogo')
+        .select('isbn')
+        .eq('isbn', isbnLimpio)
+        .maybeSingle()
+
+      if (checkError) throw checkError
+
+      if (!existeEnCat) {
+        const { error: catError } = await supabase.from('libros_catalogo').upsert(
+          {
+            isbn: isbnLimpio,
+            titulo: datos.titulo.trim(),
+            autor: datos.autor.trim(),
+            portada_url: portadaFinal,
+            genero: datos.genero || 'Otros',
+            sinopsis: datos.sinopsis?.trim() || null,
+          },
+          { onConflict: 'isbn' }
+        )
+        if (catError) throw catError
+      } else if (archivoPortada) {
+        const { error: updError } = await supabase
+          .from('libros_catalogo')
+          .update({ portada_url: portadaFinal })
+          .eq('isbn', isbnLimpio)
+        if (updError) throw updError
+      }
+
+      const { data: nuevoEjemplar, error: ejError } = await supabase
+        .from('ejemplares')
+        .insert({
+          isbn: isbnLimpio,
+          propietario_id: userId,
+          estado: 'disponible',
+          visible_local: false,
+          visible_amigos: false,
+        })
+        .select('id')
+        .single()
+
+      if (ejError) throw ejError
+
+      if (nuevoEjemplar?.id) {
+        const { data: membresias } = await supabase
+          .from('miembros_club')
+          .select('club_id')
+          .eq('usuario_id', userId)
+
+        if (membresias && membresias.length > 0) {
+          const { error: clubError } = await supabase.from('ejemplares_club').insert(
+            membresias.map((m) => ({
+              ejemplar_id: nuevoEjemplar.id,
+              club_id: m.club_id,
+            }))
           )
-          if (catError) throw catError
-        } else if (archivoPortada) {
-          const { error: updError } = await supabase
-            .from('libros_catalogo')
-            .update({ portada_url: portadaFinal })
-            .eq('isbn', datos.isbn)
-          if (updError) throw updError
-        }
-
-        const { data: nuevoEjemplar, error: ejError } = await supabase
-          .from('ejemplares')
-          .insert({
-            isbn: datos.isbn,
-            propietario_id: userId,
-            estado: 'disponible',
-            visible_local: false,
-            visible_amigos: false,
-          })
-          .select('id')
-          .single()
-
-        if (ejError) throw ejError
-
-        if (nuevoEjemplar?.id) {
-          const { data: membresias } = await supabase
-            .from('miembros_club')
-            .select('club_id')
-            .eq('usuario_id', userId)
-
-          if (membresias && membresias.length > 0) {
-            await supabase.from('ejemplares_club').insert(
-              membresias.map((m) => ({
-                ejemplar_id: nuevoEjemplar.id,
-                club_id: m.club_id,
-              }))
-            )
+          if (clubError) {
+            console.error('Error vinculando ejemplares_club:', clubError)
           }
         }
-
-        limpiarSeleccionPortada()
-        resetearEstadoReporte()
-        onBookAdded()
-
-        if (seguirEscaneando) {
-          setFichaPrevia(null)
-          setIsbnManual('')
-          escaneadoRef.current = false
-          setProcesando(false)
-        } else {
-          onClose()
-        }
-      } catch (err: unknown) {
-        const e = err as { message?: string; details?: string; hint?: string; code?: string }
-        console.error('Error guardando libro:', e)
-        alert(
-          `Error: ${e?.message || 'desconocido'}\n` +
-          `Código: ${e?.code || '-'}\n` +
-          `Detalle: ${e?.details || '-'}`
-        )
-        setProcesando(false)
       }
-    },
-    [
-      archivoPortada,
-      subirPortadaStorage,
-      supabase,
-      userId,
-      limpiarSeleccionPortada,
-      resetearEstadoReporte,
-      onBookAdded,
-      onClose,
-      s.errorGuardarLibro,
-    ]
-  )
+
+      limpiarSeleccionPortada()
+      resetearEstadoReporte()
+      onBookAdded()
+
+      if (seguirEscaneando) {
+        setFichaPrevia(null)
+        setIsbnManual('')
+        escaneadoRef.current = false
+        setProcesando(false)
+      } else {
+        onClose()
+      }
+    } catch (err: unknown) {
+      const e = err as { message?: string; details?: string; hint?: string; code?: string }
+      console.error('Error guardando libro:', e)
+      alert(s.errorGuardarLibro)
+      setProcesando(false)
+    }
+  },
+  [
+    archivoPortada,
+    subirPortadaStorage,
+    supabase,
+    userId,
+    limpiarSeleccionPortada,
+    resetearEstadoReporte,
+    onBookAdded,
+    onClose,
+    s.errorGuardarLibro,
+  ]
+)
 
   const buscarFichaPorIsbn = useCallback(
     async (isbnCrudo: string) => {
