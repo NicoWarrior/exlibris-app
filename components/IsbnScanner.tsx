@@ -297,8 +297,13 @@ export default function IsbnScanner({ userId, onClose, onBookAdded }: IsbnScanne
           onClose()
         }
       } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : s.errorGuardarLibro
-        alert(msg)
+        const e = err as { message?: string; details?: string; hint?: string; code?: string }
+        console.error('Error guardando libro:', e)
+        alert(
+          `Error: ${e?.message || 'desconocido'}\n` +
+          `Código: ${e?.code || '-'}\n` +
+          `Detalle: ${e?.details || '-'}`
+        )
         setProcesando(false)
       }
     },

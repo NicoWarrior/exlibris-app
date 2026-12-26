@@ -1,10 +1,14 @@
 'use client'
 
-import {FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import type { User } from '@supabase/supabase-js'
 import { createClient } from '@/utils/supabase/client'
-import { activarNotificacionesPush, enviarNotificacionPush } from '@/utils/notificaciones'
+import {
+  activarNotificacionesPushConDetalle,
+  enviarNotificacionPush,
+  type ResultadoActivacionPush,
+} from '@/utils/notificaciones'
 import { useIdioma } from '@/context/IdiomaContext'
 import SelectorIdioma from '@/components/SelectorIdioma'
 import IsbnScanner from '@/components/IsbnScanner'
@@ -135,8 +139,6 @@ export default function Home() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [user, mostrarVideoPortada])
 
-  
-
   const { t, idioma } = useIdioma()
   const esEuskera = idioma === 'eu'
   const locale = esEuskera ? 'eu-ES' : 'es-ES'
@@ -171,6 +173,7 @@ export default function Home() {
   const [libroSeleccionado, setLibroSeleccionado] = useState<LibroDetalle | null>(null)
   const [pushActivo, setPushActivo] = useState(false)
   const [activandoPush, setActivandoPush] = useState(false)
+  const [avisoPush, setAvisoPush] = useState<string | null>(null)
 
   const [subTabEstanteria, setSubTabEstanteria] = useState<'propios' | 'deseos' | 'leidos'>('propios')
   const [listaDeseos, setListaDeseos] = useState<LibroDeseo[]>([])
@@ -536,20 +539,20 @@ export default function Home() {
   )
 
   const abrirValoracionDesdeBanner = (item: PrestamoDevueltoPendiente) => {
-  scrollPosicionRef.current = window.scrollY
-  restaurarScrollPendienteRef.current = true
-  setLibroSeleccionado({
-    esPropio: false,
-    clubId: item.clubId || null,
-    isbn: item.isbn,
-    titulo: item.titulo,
-    autor: item.autor,
-    portada_url: item.portada_url,
-    genero: item.genero,
-    sinopsis: item.sinopsis,
-    premios: item.premios,
-  })
-}
+    scrollPosicionRef.current = window.scrollY
+    restaurarScrollPendienteRef.current = true
+    setLibroSeleccionado({
+      esPropio: false,
+      clubId: item.clubId || null,
+      isbn: item.isbn,
+      titulo: item.titulo,
+      autor: item.autor,
+      portada_url: item.portada_url,
+      genero: item.genero,
+      sinopsis: item.sinopsis,
+      premios: item.premios,
+    })
+  }
 
   const descartarBannerResena = (prestamoId: string) => {
     if (user?.id && typeof window !== 'undefined') {
@@ -630,7 +633,9 @@ export default function Home() {
           'Notification' in window &&
           Notification.permission === 'granted'
         ) {
-          activarNotificacionesPush(authUser.id).catch(() => {})
+          activarNotificacionesPushConDetalle(authUser.id, { mostrarAlertas: false }).catch(
+            () => {}
+          )
         }
       }
       if (activo) setLoading(false)
@@ -731,11 +736,53 @@ export default function Home() {
   const handleActivarNotificaciones = async () => {
     if (!user || activandoPush) return
     setActivandoPush(true)
-    const ok = await activarNotificacionesPush(user.id)
+    setAvisoPush(null)
+
+    const res: ResultadoActivacionPush = await activarNotificacionesPushConDetalle(user.id, {
+      mostrarAlertas: false,
+    })
+
     setActivandoPush(false)
-    if (ok) {
+
+    if (res.ok) {
       setPushActivo(true)
-      alert(t.common.notificacionesActivadasAlert)
+      setAvisoPush(t.common.notificacionesActivadasAlert)
+      return
+    }
+
+    switch (res.motivo) {
+      case 'ios_no_pwa':
+        setAvisoPush(
+          esEuskera
+            ? 'iPhonen/iPaden: sakatu Partekatu → Gehitu hasierako pantailan eta ireki Exlibris handik.'
+            : 'En iPhone/iPad: pulsa Compartir → Añadir a pantalla de inicio y abre Exlibris desde ahí.'
+        )
+        break
+      case 'denegado':
+        setAvisoPush(
+          esEuskera
+            ? 'Jakinarazpenak blokeatuta daude. Aktibatu Doikuntzak → Jakinarazpenak atalean.'
+            : 'Las notificaciones están bloqueadas. Actívalas en Ajustes → Notificaciones.'
+        )
+        break
+      case 'no_soportado':
+        setAvisoPush(
+          esEuskera
+            ? 'Nabigatzaile honek ez ditu Push jakinarazpenak onartzen.'
+            : 'Este navegador no soporta notificaciones Push.'
+        )
+        break
+      case 'falta_vapid':
+        setAvisoPush('Falta configurar NEXT_PUBLIC_VAPID_PUBLIC_KEY.')
+        break
+      case 'descartado':
+        break
+      default:
+        setAvisoPush(
+          esEuskera
+            ? 'Ezin izan dira jakinarazpenak aktibatu. Saiatu berriro.'
+            : 'No se pudieron activar las notificaciones. Inténtalo de nuevo.'
+        )
     }
   }
 
@@ -836,67 +883,67 @@ export default function Home() {
   }
 
   const abrirDetalleLibro = (item: LibroEstanteria) => {
-  scrollPosicionRef.current = window.scrollY
-  restaurarScrollPendienteRef.current = true
-  setLibroSeleccionado({
-    ejemplarId: item.id,
-    estado: item.estado,
-    visible_local: Boolean(item.visible_local),
-    visible_amigos: Boolean(item.visible_amigos),
-    propietarioNombre: aliasUsuario || t.libroModal.tuNombre,
-    esPropio: true,
-    isbn: item.libros_catalogo.isbn,
-    titulo: item.libros_catalogo.titulo,
-    autor: item.libros_catalogo.autor,
-    portada_url: item.libros_catalogo.portada_url,
-    genero: item.libros_catalogo.genero,
-    sinopsis: item.libros_catalogo.sinopsis,
-    premios: item.libros_catalogo.premios,
-  })
-}
+    scrollPosicionRef.current = window.scrollY
+    restaurarScrollPendienteRef.current = true
+    setLibroSeleccionado({
+      ejemplarId: item.id,
+      estado: item.estado,
+      visible_local: Boolean(item.visible_local),
+      visible_amigos: Boolean(item.visible_amigos),
+      propietarioNombre: aliasUsuario || t.libroModal.tuNombre,
+      esPropio: true,
+      isbn: item.libros_catalogo.isbn,
+      titulo: item.libros_catalogo.titulo,
+      autor: item.libros_catalogo.autor,
+      portada_url: item.libros_catalogo.portada_url,
+      genero: item.libros_catalogo.genero,
+      sinopsis: item.libros_catalogo.sinopsis,
+      premios: item.libros_catalogo.premios,
+    })
+  }
 
   const abrirDetalleLeido = (item: LibroLeidoItem) => {
-  const propioCoincidente = misLibros.find((m) => m.libros_catalogo.isbn === item.isbn)
-  if (propioCoincidente) {
-    abrirDetalleLibro(propioCoincidente)
-    return
+    const propioCoincidente = misLibros.find((m) => m.libros_catalogo.isbn === item.isbn)
+    if (propioCoincidente) {
+      abrirDetalleLibro(propioCoincidente)
+      return
+    }
+    scrollPosicionRef.current = window.scrollY
+    restaurarScrollPendienteRef.current = true
+    setLibroSeleccionado({
+      esPropio: false,
+      isbn: item.catalogo.isbn,
+      titulo: item.catalogo.titulo,
+      autor: item.catalogo.autor,
+      portada_url: item.catalogo.portada_url,
+      genero: item.catalogo.genero,
+      sinopsis: item.catalogo.sinopsis,
+      premios: item.catalogo.premios,
+    })
   }
-  scrollPosicionRef.current = window.scrollY
-  restaurarScrollPendienteRef.current = true
-  setLibroSeleccionado({
-    esPropio: false,
-    isbn: item.catalogo.isbn,
-    titulo: item.catalogo.titulo,
-    autor: item.catalogo.autor,
-    portada_url: item.catalogo.portada_url,
-    genero: item.catalogo.genero,
-    sinopsis: item.catalogo.sinopsis,
-    premios: item.catalogo.premios,
-  })
-}
 
   const handleSeleccionarDesdeRanking = (seleccion: SeleccionLibroRanking) => {
-  const ejemplarDisponible =
-    seleccion.ejemplaresClub.find((e) => e.estado === 'disponible') ||
-    seleccion.ejemplaresClub[0]
+    const ejemplarDisponible =
+      seleccion.ejemplaresClub.find((e) => e.estado === 'disponible') ||
+      seleccion.ejemplaresClub[0]
 
-  scrollPosicionRef.current = window.scrollY
-  restaurarScrollPendienteRef.current = true
-  setLibroSeleccionado({
-    ejemplarId: ejemplarDisponible?.id,
-    estado: ejemplarDisponible?.estado || 'disponible',
-    propietarioNombre: ejemplarDisponible?.propietario_nombre || '',
-    esPropio: false,
-    isbn: seleccion.isbn,
-    titulo: seleccion.titulo,
-    autor: seleccion.autor,
-    portada_url: seleccion.portada_url,
-    genero: seleccion.genero,
-    sinopsis: seleccion.sinopsis,
-    premios: seleccion.premios,
-    ejemplaresClub: seleccion.ejemplaresClub,
-  })
-}
+    scrollPosicionRef.current = window.scrollY
+    restaurarScrollPendienteRef.current = true
+    setLibroSeleccionado({
+      ejemplarId: ejemplarDisponible?.id,
+      estado: ejemplarDisponible?.estado || 'disponible',
+      propietarioNombre: ejemplarDisponible?.propietario_nombre || '',
+      esPropio: false,
+      isbn: seleccion.isbn,
+      titulo: seleccion.titulo,
+      autor: seleccion.autor,
+      portada_url: seleccion.portada_url,
+      genero: seleccion.genero,
+      sinopsis: seleccion.sinopsis,
+      premios: seleccion.premios,
+      ejemplaresClub: seleccion.ejemplaresClub,
+    })
+  }
 
   if (loading) {
     return (
@@ -1322,7 +1369,6 @@ export default function Home() {
                   type="button"
                   onClick={async () => {
                     await handleActivarNotificaciones()
-                    setMenuAbierto(false)
                   }}
                   disabled={activandoPush}
                   className="w-full px-3 py-2.5 rounded-xl text-left text-xs font-medium text-stone-700 hover:bg-stone-100 flex items-center justify-between gap-2 cursor-pointer transition disabled:opacity-50"
@@ -1342,6 +1388,20 @@ export default function Home() {
                     </span>
                   </span>
                 </button>
+
+                {avisoPush && (
+                  <div className="mx-1 mt-1 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-start justify-between gap-2">
+                    <span>{avisoPush}</span>
+                    <button
+                      type="button"
+                      onClick={() => setAvisoPush(null)}
+                      className="text-amber-700 hover:text-amber-950 cursor-pointer shrink-0"
+                      aria-label={esEuskera ? 'Abisua itxi' : 'Cerrar aviso'}
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
 
                 <button
                   type="button"
